@@ -37,7 +37,7 @@ const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style:
 export function RulesPlayground({ tokens }: { tokens: PlaygroundToken[] }) {
   const options = [...tokens, OFF_LIST];
   const [mint, setMint] = useState(options[0]?.mint ?? OFF_LIST.mint);
-  const [amount, setAmount] = useState(60);
+  const [amount, setAmount] = useState(40);
   const [result, setResult] = useState<PolicyEvaluationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
