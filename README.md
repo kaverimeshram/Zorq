@@ -4,6 +4,20 @@
 
 Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** track.
 
+**Live app:** https://klyro-sable-five.vercel.app · **Try it without a wallet:** https://klyro-sable-five.vercel.app/try
+
+### What a judge can check in 60 seconds
+1. Open [/try](https://klyro-sable-five.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
+2. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
+3. Open [Transactions](https://klyro-sable-five.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
+
+### The agent's mandate
+- **Up to $25:** the agent trades by itself through a Squads v4 **spending limit** (25 tUSDC per day, only to the escrow). Solana enforces the cap, so a leaked agent key can't move more.
+- **Up to $100:** the Chair signs.
+- **Above $100:** two signers.
+
+Autopilot (`/api/agents/autopilot`) runs daily on Vercel Cron, or a Chair/Signer can trigger it manually. Every run is written to the audit log.
+
 ## The problem
 
 DAOs and small crypto teams keep treasuries in multisigs, but every trade decision is a Discord thread: someone shills a token, nobody checks liquidity or holder concentration, and signers approve what they don't understand. Pure "AI trading bots" are worse: nobody can audit why they bought, and they hold keys.
@@ -17,6 +31,10 @@ Klyro sits in between. Agents do the research work and leave a cited paper trail
 | Squads v4 multisig created (1-of-2, Chair + Signer) | [tx](https://explorer.solana.com/tx/47aPb34xUii4J2eyeRHGYsTP7jsXbXMVuNM4Cbohbz6ommpXAq5Hy26uZktRnBJC77pQY6z1D1TFxFARZMxFNTuF?cluster=devnet) · multisig `CjvRYpz9TfrX33irqhcY9cjm69WPxGsMyaJAq9Pryyp7` |
 | Approved proposal executed through the Squads vault (create → propose → approve → execute, vault pays 25 tUSDC to the swap escrow) | [tx](https://explorer.solana.com/tx/4L6SLr9zGG2eCY9DC9oHJasCovJ6LajxNaMXUmKUSufPMoybcYjpakvDeeL6qjyhqAhqj1Yy6tgT9pfgk1cbcT2i?cluster=devnet) |
 | Second governed execution | [tx](https://explorer.solana.com/tx/4v3SHWfCUiW3rJZDTHvRyYX7Hv2jVLBbca4E6vLxq5384ZVnC4Z5cdVjEp2VTDAN9WmKSHcuJ4iUd4gpnuRtEuzG?cluster=devnet) |
+| Squads spending limit added (25 tUSDC/day, restricted executor, escrow-only destination) | [tx](https://explorer.solana.com/tx/4BEDQCi71WMbJkHeJ8xbbZzt7nB1ZbcY4S9s4g7e4x2tYA2bJ6M3Zc8mGRRZ8SNDYDerPyfR2xERET1mrwq3aJwT?cluster=devnet) · limit `GD7QDzveNdQM3aUGqRvQQA6RqiPKgeyR3LTowFB8YKPA` |
+| Autopilot: Gemini agents approved a $25 trade and it executed with no human through the spending limit (`SpendingLimitUse`) | [tx](https://explorer.solana.com/tx/i9LZtEjVov36Euby2kGd6As4eQbxvWRqmFSysmtiMp1BcMFE5BCTPrYUajkgtMgKatU9w2sgMvNFkUmqdJJKZY9?cluster=devnet) |
+| Autopilot again the same day: the committee approved, but Squads refused it on-chain because the daily cap was used up | nothing moved (by design) |
+| Full flow on the live deployment (real Supabase): Chair bootstrap → Scout → agents → wallet-signed vote → Squads vault execution | [tx](https://explorer.solana.com/tx/3J83QmtQDuD32v5yyunGG7TtKcZPSgiZ3En5B1fZUECVVQC2yoFSkVmnGDfPH2DtkZvnzfaCqxSY28eLra5qt4dy?cluster=devnet) |
 
 ## How it works
 
