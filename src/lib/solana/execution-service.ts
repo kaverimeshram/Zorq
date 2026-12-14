@@ -32,7 +32,11 @@ import {
   type SimulationOutcome,
 } from "@/lib/solana/executor";
 import { fetchVerifiedExecutionQuote, type RouteQuoteVerification } from "@/lib/solana/quotes";
-import { buildSquadsAnchorTransaction, inspectSquadsMultisig } from "@/lib/solana/squads";
+import {
+  buildSquadsAnchorTransaction,
+  buildSquadsVaultTransferTransaction,
+  inspectSquadsMultisig,
+} from "@/lib/solana/squads";
 import type {
   PolicyEvaluationResult,
   SquadsMultisigStatus,
@@ -376,24 +380,56 @@ export async function prepareProposalTransaction(params: {
         ? squadsStatus.multisigAddress
         : overview.committee.treasuryAddress;
     const nextIdx = (squadsStatus.transactionIndex ?? 0) + 1;
+    const escrowRecipient = parseServerEnv().devnetEscrowRecipient;
+    const vaultStablecoin = snapshot.multisigVault.tokens.find(
+      (t) => t.mint === overview.committee.baseStablecoinMint
+    );
+    const inputAmountRaw = quote.inputAmountRaw ? BigInt(quote.inputAmountRaw) : null;
+    const canExecuteVaultTransfer =
+      squadsStatus.existsOnDevnet &&
+      squadsStatus.threshold === 1 &&
+      Boolean(escrowRecipient) &&
+      vaultStablecoin !== undefined &&
+      inputAmountRaw !== null &&
+      inputAmountRaw > 0n &&
+      vaultStablecoin.amount >= amountUsd;
 
-    const built = await buildSquadsAnchorTransaction({
-      connection,
-      feePayer,
-      multisigAddress: targetMultisig,
-      nextTransactionIndex: nextIdx,
-      proposalId: bundle.proposal.id,
-      quoteHash: quote.quoteHash,
-      policyVersion: policy.version,
-      amountUsd,
-      routeId: quote.routeId,
-    });
-    serializedTxBase64 = built.serializedTxBase64;
-    squadsProposalPda = built.squadsProposalPda;
-    squadsTransactionIndex = built.squadsTransactionIndex;
-    squadsTxStatus = squadsStatus.existsOnDevnet
-      ? "anchor_prepared_for_multisig"
-      : "squads_unconfigured_anchor_prepared";
+    if (canExecuteVaultTransfer) {
+      const built = await buildSquadsVaultTransferTransaction({
+        connection,
+        member: feePayer,
+        multisigAddress: targetMultisig,
+        nextTransactionIndex: nextIdx,
+        stablecoinMint: overview.committee.baseStablecoinMint,
+        stablecoinDecimals: vaultStablecoin.decimals,
+        recipientOwner: escrowRecipient!,
+        amountRaw: inputAmountRaw,
+        proposalId: bundle.proposal.id,
+        quoteHash: quote.quoteHash,
+      });
+      serializedTxBase64 = built.serializedTxBase64;
+      squadsProposalPda = built.squadsProposalPda;
+      squadsTransactionIndex = built.squadsTransactionIndex;
+      squadsTxStatus = "vault_transfer_prepared";
+    } else {
+      const built = await buildSquadsAnchorTransaction({
+        connection,
+        feePayer,
+        multisigAddress: targetMultisig,
+        nextTransactionIndex: nextIdx,
+        proposalId: bundle.proposal.id,
+        quoteHash: quote.quoteHash,
+        policyVersion: policy.version,
+        amountUsd,
+        routeId: quote.routeId,
+      });
+      serializedTxBase64 = built.serializedTxBase64;
+      squadsProposalPda = built.squadsProposalPda;
+      squadsTransactionIndex = built.squadsTransactionIndex;
+      squadsTxStatus = squadsStatus.existsOnDevnet
+        ? "anchor_prepared_for_multisig"
+        : "squads_unconfigured_anchor_prepared";
+    }
   }
 
   const preparedMessageSha256 = hashSerializedTxMessage(serializedTxBase64);
@@ -841,7 +877,11 @@ export async function executeProposalTransaction(params: {
       explorerUrl: confirmed.explorerUrl,
       errorMessage: null,
       squadsTxStatus:
-        claimed.executionMode === "squads_multisig" ? "memo_anchor_confirmed" : null,
+        claimed.executionMode === "squads_multisig"
+          ? claimed.squadsTxStatus === "vault_transfer_prepared"
+            ? "vault_transaction_executed"
+            : "memo_anchor_confirmed"
+          : null,
       actor: params.actor,
     });
 

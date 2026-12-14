@@ -1,9 +1,12 @@
 import { parseServerEnv } from "@/lib/config/env";
+import { SOLANA_ADDRESS_REGEX } from "@/lib/market/onchain";
 import { COINGECKO_ID_REGEX } from "@/lib/schemas/api";
 import {
   CoinDetailResponseSchema,
   CoinsMarketsResponseSchema,
   MarketChartResponseSchema,
+  OnchainTokenDataResponseSchema,
+  OnchainTokenInfoResponseSchema,
   SearchResponseSchema,
   SimplePriceResponseSchema,
   TrendingResponseSchema,
@@ -12,6 +15,8 @@ import {
   type MarketCoin,
   type MarketDataError,
   type MarketFetchResult,
+  type OnchainTokenData,
+  type OnchainTokenInfo,
   type SearchCoinItem,
   type SimplePriceMap,
 } from "@/lib/schemas/market";
@@ -436,6 +441,60 @@ export class CoinGeckoClient {
       return { ...res, data: null };
     }
     return { ...res, data: res.data.coins };
+  }
+
+  private invalidOnchainAddress<T>(endpointRef: string, address: string): MarketFetchResult<T> {
+    return {
+      status: "unavailable",
+      data: null,
+      source: "coingecko",
+      endpointRef,
+      assetId: address,
+      observedAt: new Date(this.now()).toISOString(),
+      cached: false,
+      error: {
+        code: "SCHEMA_VALIDATION_FAILED",
+        message: "Invalid Solana token address for CoinGecko onchain lookup",
+      },
+    };
+  }
+
+  /** Onchain (GeckoTerminal) token data on Solana mainnet: price, FDV, DEX liquidity and top pools. */
+  async getOnchainTokenData(
+    address: string,
+    forceRefresh = false
+  ): Promise<MarketFetchResult<OnchainTokenData>> {
+    const trimmed = address.trim();
+    const endpointRef = `/api/v3/onchain/networks/solana/tokens/${trimmed}`;
+    if (!SOLANA_ADDRESS_REGEX.test(trimmed)) return this.invalidOnchainAddress(endpointRef, trimmed);
+    return this.requestWithSchema({
+      cacheKey: `onchain-token:${trimmed}`,
+      pathAndQuery: `/onchain/networks/solana/tokens/${trimmed}?include=top_pools`,
+      endpointRef,
+      assetId: trimmed,
+      schema: OnchainTokenDataResponseSchema,
+      ttlMs: DEFAULT_PRICE_CACHE_TTL_MS,
+      forceRefresh,
+    });
+  }
+
+  /** Onchain token info on Solana mainnet: holder distribution, mint/freeze authority, honeypot flag and GT score. */
+  async getOnchainTokenInfo(
+    address: string,
+    forceRefresh = false
+  ): Promise<MarketFetchResult<OnchainTokenInfo>> {
+    const trimmed = address.trim();
+    const endpointRef = `/api/v3/onchain/networks/solana/tokens/${trimmed}/info`;
+    if (!SOLANA_ADDRESS_REGEX.test(trimmed)) return this.invalidOnchainAddress(endpointRef, trimmed);
+    return this.requestWithSchema({
+      cacheKey: `onchain-info:${trimmed}`,
+      pathAndQuery: `/onchain/networks/solana/tokens/${trimmed}/info`,
+      endpointRef,
+      assetId: trimmed,
+      schema: OnchainTokenInfoResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
   }
 
   async getSimplePrice(

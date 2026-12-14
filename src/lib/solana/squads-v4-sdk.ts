@@ -1,4 +1,10 @@
-import { PublicKey, TransactionMessage, VersionedTransaction, type Connection } from "@solana/web3.js";
+import {
+  PublicKey,
+  TransactionMessage,
+  VersionedTransaction,
+  type Connection,
+  type TransactionInstruction,
+} from "@solana/web3.js";
 
 /**
  * Squads v4 SDK integration layer (@sqds/multisig).
@@ -17,6 +23,9 @@ export interface SquadsV4Sdk {
   instructions: typeof import("@sqds/multisig").instructions;
   transactions: typeof import("@sqds/multisig").transactions;
   pda: typeof import("@sqds/multisig");
+  generated: typeof import("@sqds/multisig").generated;
+  types: typeof import("@sqds/multisig").types;
+  utils: typeof import("@sqds/multisig").utils;
 }
 
 let cachedSdk: SquadsV4Sdk | null | undefined;
@@ -31,6 +40,9 @@ export async function loadSquadsV4Sdk(): Promise<SquadsV4Sdk | null> {
       instructions: mod.instructions,
       transactions: mod.transactions,
       pda: mod,
+      generated: mod.generated,
+      types: mod.types,
+      utils: mod.utils,
     };
   } catch {
     cachedSdk = null;
@@ -296,4 +308,105 @@ export async function sendAndConfirmVersionedTransaction(params: {
     throw new Error(`Squads transaction failed confirmation: ${JSON.stringify(conf.value.err)}`);
   }
   return { signature, slot: conf.context.slot };
+}
+
+/**
+ * Builds the four Squads v4 instructions that create, propose, approve and
+ * execute a vault transaction in one atomic outer transaction. Only valid when
+ * `member` alone meets the on-chain threshold (threshold 1); higher thresholds
+ * need separate approvals from other members before execution.
+ */
+export async function buildAtomicVaultExecutionInstructions(params: {
+  connection: Connection;
+  multisigPda: PublicKey;
+  transactionIndex: bigint;
+  member: PublicKey;
+  innerInstructions: TransactionInstruction[];
+  recentBlockhash: string;
+  vaultIndex?: number;
+  memo?: string;
+}): Promise<{
+  instructions: TransactionInstruction[];
+  vaultPda: PublicKey;
+  transactionPda: PublicKey;
+  proposalPda: PublicKey;
+}> {
+  const sdk = await loadSquadsV4Sdk();
+  if (!sdk) throw new Error("@sqds/multisig SDK is not installed.");
+  const programId = sdk.PROGRAM_ID;
+  const vaultIndex = params.vaultIndex ?? 0;
+  const [vaultPda] = sdk.pda.getVaultPda({ multisigPda: params.multisigPda, index: vaultIndex, programId });
+  const [transactionPda] = sdk.pda.getTransactionPda({
+    multisigPda: params.multisigPda,
+    index: params.transactionIndex,
+    programId,
+  });
+  const [proposalPda] = sdk.pda.getProposalPda({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    programId,
+  });
+
+  const innerMessage = new TransactionMessage({
+    payerKey: vaultPda,
+    recentBlockhash: params.recentBlockhash,
+    instructions: params.innerInstructions,
+  });
+
+  const createIx = sdk.instructions.vaultTransactionCreate({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    creator: params.member,
+    vaultIndex,
+    ephemeralSigners: 0,
+    transactionMessage: innerMessage,
+    memo: params.memo,
+    programId,
+  });
+  const proposalIx = sdk.instructions.proposalCreate({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    creator: params.member,
+    isDraft: false,
+    programId,
+  });
+  const approveIx = sdk.instructions.proposalApprove({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    member: params.member,
+    programId,
+  });
+
+  // The vault transaction account does not exist yet, so derive the execute
+  // accounts from the same compiled message the create instruction stores.
+  const messageBytes = sdk.utils.transactionMessageToMultisigTransactionMessageBytes({
+    message: innerMessage,
+    vaultPda,
+  });
+  const [compiled] = sdk.types.transactionMessageBeet.deserialize(Buffer.from(messageBytes));
+  const { accountMetas } = await sdk.utils.accountsForTransactionExecute({
+    connection: params.connection,
+    transactionPda,
+    vaultPda,
+    message: compiled as unknown as Parameters<typeof sdk.utils.accountsForTransactionExecute>[0]["message"],
+    ephemeralSignerBumps: [],
+    programId,
+  });
+  const executeIx = sdk.generated.createVaultTransactionExecuteInstruction(
+    {
+      multisig: params.multisigPda,
+      member: params.member,
+      proposal: proposalPda,
+      transaction: transactionPda,
+      anchorRemainingAccounts: accountMetas,
+    },
+    programId
+  );
+
+  return {
+    instructions: [createIx, proposalIx, approveIx, executeIx],
+    vaultPda,
+    transactionPda,
+    proposalPda,
+  };
 }

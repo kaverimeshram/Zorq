@@ -144,3 +144,67 @@ export interface MarketFetchResult<T> {
   cached: boolean;
   error?: MarketDataError;
 }
+
+const OnchainNumeric = z.union([z.string(), z.number()]).nullable().optional();
+
+export const OnchainTokenDataResponseSchema = z.object({
+  data: z.object({
+    id: z.string(),
+    attributes: z
+      .object({
+        address: z.string(),
+        name: z.string().nullable().optional(),
+        symbol: z.string().nullable().optional(),
+        price_usd: OnchainNumeric,
+        fdv_usd: OnchainNumeric,
+        market_cap_usd: OnchainNumeric,
+        total_reserve_in_usd: OnchainNumeric,
+        volume_usd: z.object({ h24: OnchainNumeric }).partial().nullable().optional(),
+      })
+      .passthrough(),
+  }),
+  included: z
+    .array(
+      z.object({
+        id: z.string(),
+        type: z.string(),
+        attributes: z
+          .object({
+            address: z.string().optional(),
+            name: z.string().nullable().optional(),
+            reserve_in_usd: OnchainNumeric,
+            pool_created_at: z.string().nullable().optional(),
+          })
+          .passthrough(),
+      })
+    )
+    .optional(),
+});
+
+export const OnchainTokenInfoResponseSchema = z.object({
+  data: z.object({
+    id: z.string(),
+    attributes: z
+      .object({
+        address: z.string(),
+        gt_score: z.number().nullable().optional(),
+        gt_verified: z.boolean().nullable().optional(),
+        holders: z
+          .object({
+            count: z.number().nullable().optional(),
+            distribution_percentage: z.record(z.string(), OnchainNumeric).nullable().optional(),
+            last_updated: z.string().nullable().optional(),
+          })
+          .nullable()
+          .optional(),
+        mint_authority: z.string().nullable().optional(),
+        freeze_authority: z.string().nullable().optional(),
+        is_honeypot: z.union([z.string(), z.boolean()]).nullable().optional(),
+        developer_holding_percentage: OnchainNumeric,
+      })
+      .passthrough(),
+  }),
+});
+
+export type OnchainTokenData = z.infer<typeof OnchainTokenDataResponseSchema>;
+export type OnchainTokenInfo = z.infer<typeof OnchainTokenInfoResponseSchema>;
