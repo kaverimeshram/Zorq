@@ -246,7 +246,7 @@ export const FAQ = [
   ],
   [
     "Can an AI agent execute a trade on its own?",
-    "No. Agents can find, research, object and prepare. Only the policy engine and verified human signatures can let a transaction through. Small trades run automatically only if the committee switches that on, and only up to the small-tier limit.",
+    "Only small ones, and only if the committee turns autopilot on. The agent then trades through a Squads spending limit ($25 a day by default), and Solana itself refuses anything above it. Anything bigger needs the Chair, and above $100 a second signer too. No agent ever holds a treasury key.",
   ],
   [
     "What happens when Analyst and Risk disagree?",
@@ -258,7 +258,7 @@ export const FAQ = [
   ],
   [
     "Which AI models does it use?",
-    "OpenAI, Anthropic or Gemini if you add a key. Without one, the agents run in a deterministic mode. If a provider fails, Zorq reports it rather than making something up.",
+    "Gemini, OpenAI, Anthropic, or any OpenAI-compatible provider such as Groq, with automatic fallback if the first one fails. Without a key, the agents run in a deterministic mode. If every provider fails, Zorq says so rather than making something up.",
   ],
   [
     "What if market data is missing?",
