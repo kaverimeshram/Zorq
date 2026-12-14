@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { authorizeMemberHeaders } from "@/lib/auth/route-guard";
 import { recordScoutProposalReport } from "@/lib/agents/graph";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
 import {
@@ -60,9 +61,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let rawText = "";
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    rawText = await request.text();
+    rawBody = JSON.parse(rawText);
   } catch {
     return apiErrorResponse(400, "ERR_VALIDATION", "Request body must be valid JSON");
   }
@@ -76,6 +79,16 @@ export async function POST(request: Request) {
 
   try {
     const overview = await getCommitteeOverview();
+    const auth = await authorizeMemberHeaders({
+      headers: request.headers,
+      committeeId: overview.committee.id,
+      action: "CREATE_PROPOSAL",
+      targetId: overview.committee.id,
+      rawBody: rawText,
+      members: overview.members,
+      allowedRoles: ["chair", "signer"],
+    });
+    if (!auth.ok) return auth.response;
     const opportunity = parsed.data.opportunityId
       ? await getOpportunityById(parsed.data.opportunityId)
       : null;

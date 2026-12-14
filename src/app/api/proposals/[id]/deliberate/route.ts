@@ -5,6 +5,7 @@ import {
   InvalidProposalStateError,
   runDeliberationWorkflow,
 } from "@/lib/agents/graph";
+import { authorizeMemberHeaders } from "@/lib/auth/route-guard";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
 import { getCommitteeProposalBundle } from "@/lib/db/intelligence-repo";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
@@ -24,11 +25,12 @@ export async function POST(
     return apiErrorResponse(400, "ERR_VALIDATION", "Proposal ID must be a valid UUID");
   }
 
+  let rawText = "";
   let rawBody: unknown = {};
   try {
-    const text = await request.text();
-    if (text.trim().length > 0) {
-      rawBody = JSON.parse(text);
+    rawText = await request.text();
+    if (rawText.trim().length > 0) {
+      rawBody = JSON.parse(rawText);
     }
   } catch {
     return apiErrorResponse(400, "ERR_VALIDATION", "Request body must be valid JSON");
@@ -42,10 +44,25 @@ export async function POST(
   }
 
   try {
-    const bundle = await getCommitteeProposalBundle(id);
+    const [overview, bundle] = await Promise.all([
+      getCommitteeOverview(),
+      getCommitteeProposalBundle(id),
+    ]);
+
     if (!bundle) {
       return apiErrorResponse(404, "ERR_NOT_FOUND", `Proposal ${id} not found`);
     }
+
+    const auth = await authorizeMemberHeaders({
+      headers: request.headers,
+      committeeId: overview.committee.id,
+      action: "DELIBERATE_PROPOSAL",
+      targetId: id,
+      rawBody: rawText,
+      members: overview.members,
+      allowedRoles: ["chair", "signer"],
+    });
+    if (!auth.ok) return auth.response;
 
     if (!DELIBERABLE_STATUSES.includes(bundle.proposal.status)) {
       return apiErrorResponse(
@@ -55,19 +72,35 @@ export async function POST(
       );
     }
 
-    const overview = await getCommitteeOverview();
+    const coingecko = getCoinGeckoClient();
+    const cgPrices: Record<string, number> = {};
+    try {
+      const ids = Array.from(
+        new Set(["solana", ...overview.activePolicy.approvedTokens.map((t) => t.coingeckoId)])
+      );
+      const spot = await coingecko.getSimplePrice(ids, false);
+      if (spot.data) {
+        for (const [k, v] of Object.entries(spot.data)) {
+          if (typeof v?.usd === "number" && v.usd > 0) cgPrices[k] = v.usd;
+        }
+      }
+    } catch {
+      // Proceed cleanly even if auxiliary vault spot fetch fails; agents record unavailable status
+    }
+
     const treasurySnapshot = await fetchTreasurySnapshot({
       multisigVaultAddress: overview.committee.treasuryAddress,
       restrictedExecutorAddress: overview.committee.restrictedExecutorAddress,
       stablecoinMint: overview.committee.baseStablecoinMint,
       knownTokens: overview.activePolicy.approvedTokens,
+      usdPricesByCoingeckoId: cgPrices,
     });
 
     const workflowOutput = await runDeliberationWorkflow({
       proposal: bundle.proposal,
       policy: overview.activePolicy,
       treasurySnapshot,
-      coingecko: getCoinGeckoClient(),
+      coingecko,
       proposedAmountUsdOverride: parsed.data.proposedAmountUsd,
       forceRefresh: parsed.data.forceRefresh,
     });
@@ -87,6 +120,7 @@ export async function POST(
       riskReport,
       riskAssessment: workflowOutput.bundle.riskAssessment,
       treasurerProposal: workflowOutput.bundle.treasurerProposal,
+      policyEvaluation: workflowOutput.policyEvaluation ?? null,
       evidenceSnapshots: workflowOutput.bundle.evidenceSnapshots,
       agentExecutions: workflowOutput.bundle.agentExecutions,
       statusChanges: workflowOutput.bundle.statusChanges,

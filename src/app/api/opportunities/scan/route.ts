@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { authorizeMemberHeaders } from "@/lib/auth/route-guard";
 import { recordScoutProposalReport } from "@/lib/agents/graph";
 import { runScoutDiscovery } from "@/lib/agents/scout";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
@@ -9,11 +10,12 @@ import { apiErrorResponse, ScanOpportunitiesBodySchema } from "@/lib/schemas/api
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  let rawText = "";
   let rawBody: unknown = {};
   try {
-    const text = await request.text();
-    if (text.trim().length > 0) {
-      rawBody = JSON.parse(text);
+    rawText = await request.text();
+    if (rawText.trim().length > 0) {
+      rawBody = JSON.parse(rawText);
     }
   } catch {
     return apiErrorResponse(400, "ERR_VALIDATION", "Request body must be valid JSON");
@@ -28,6 +30,16 @@ export async function POST(request: Request) {
 
   try {
     const overview = await getCommitteeOverview();
+    const auth = await authorizeMemberHeaders({
+      headers: request.headers,
+      committeeId: overview.committee.id,
+      action: "SCAN_OPPORTUNITIES",
+      targetId: overview.committee.id,
+      rawBody: rawText,
+      members: overview.members,
+      allowedRoles: ["chair", "signer"],
+    });
+    if (!auth.ok) return auth.response;
     const result = await runScoutDiscovery({
       committeeId: overview.committee.id,
       policy: overview.activePolicy,

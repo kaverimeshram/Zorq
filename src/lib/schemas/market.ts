@@ -93,6 +93,20 @@ export const MarketChartResponseSchema = z.object({
   total_volumes: z.array(MarketChartPointSchema).default([]),
 });
 
+export const SearchCoinItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  symbol: z.string().min(1),
+  market_cap_rank: z.number().int().positive().nullable().optional(),
+  thumb: z.string().optional(),
+});
+
+export const SearchResponseSchema = z.object({
+  coins: z.array(SearchCoinItemSchema),
+});
+
+export type SearchCoinItem = z.infer<typeof SearchCoinItemSchema>;
+
 export const SimplePriceEntrySchema = z.object({
   usd: z.number().nonnegative().nullable().optional(),
   usd_market_cap: z.number().nonnegative().nullable().optional(),
