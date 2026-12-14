@@ -11,7 +11,8 @@ export type ApiErrorCode =
   | "ERR_INVALID_STATE"
   | "ERR_STALE_MARKET_DATA"
   | "ERR_UPSTREAM_DATA"
-  | "ERR_WORKFLOW_FAILED";
+  | "ERR_WORKFLOW_FAILED"
+  | "ERR_PERSISTENCE_UNCONFIGURED";
 
 export function apiErrorResponse(
   status: number,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketCacheHeaders } from "@/lib/http/cache";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { apiErrorResponse } from "@/lib/schemas/api";
 
@@ -17,14 +18,17 @@ export async function GET(request: Request) {
 
   try {
     const res = await getCoinGeckoClient().searchCoins(query, url.searchParams.get("refresh") === "1");
-    return NextResponse.json({
-      source: res.source,
-      endpointRef: res.endpointRef,
-      status: res.status,
-      observedAt: res.observedAt,
-      coins: res.data ?? [],
-      error: res.error ?? null,
-    });
+    return NextResponse.json(
+      {
+        source: res.source,
+        endpointRef: res.endpointRef,
+        status: res.status,
+        observedAt: res.observedAt,
+        coins: res.data ?? [],
+        error: res.error ?? null,
+      },
+      { headers: marketCacheHeaders(res.status === "available") }
+    );
   } catch (error) {
     return apiErrorResponse(
       500,

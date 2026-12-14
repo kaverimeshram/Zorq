@@ -13,6 +13,8 @@ import { apiErrorResponse, DeliberateProposalBodySchema } from "@/lib/schemas/ap
 import { fetchTreasurySnapshot } from "@/lib/solana/connection";
 
 export const dynamic = "force-dynamic";
+// Agent chains make several model calls (20s timeout each) plus market and RPC reads.
+export const maxDuration = 300;
 
 const UuidSchema = z.string().uuid();
 

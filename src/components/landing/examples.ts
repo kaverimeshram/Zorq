@@ -1,3 +1,5 @@
+import { DEFAULT_POLICY_LIMITS as LIMITS } from "@/lib/policy/defaults";
+
 export const RULES = [
   "NETWORK_DEVNET_ONLY",
   "APPROVED_TOKEN_MINT",
@@ -56,7 +58,7 @@ export const AGENTS = {
     text: "Risk reads the memo cold and checks reserve, size, liquidity, staleness and volatility. A REJECT ends the proposal before policy even runs.",
     chips: ["ACCEPT", "REJECT", "REQUEST_MORE_DATA"],
     thread: [
-      ["risk", "Risk", "Price is 4 minutes old. Policy allows 120 seconds."],
+      ["risk", "Risk", `Price is 4 minutes old. Policy allows ${LIMITS.maxPriceAgeSeconds} seconds.`],
       ["risk", "Risk", "REQUEST_MORE_DATA: refresh the price, then I'll review."],
       ["treasurer", "Treasurer", "Holding until Risk clears it."],
     ],
@@ -72,7 +74,7 @@ export const AGENTS = {
     text: "Size in USD and tokens, route, slippage and a fresh price, handed straight to the policy engine. After approval the executor simulates, then broadcasts.",
     chips: ["devnet-test-escrow", "simulate-tx"],
     thread: [
-      ["treasurer", "Treasurer", "Plan: $60 test USDC → SOL, slippage cap 150 bps."],
+      ["treasurer", "Treasurer", `Plan: $60 test USDC → SOL, slippage cap ${LIMITS.maxSlippageBps} bps.`],
       ["gate", "Policy gate", "11 / 11 pass. REQUIRES_HUMAN_APPROVAL."],
       ["chair", "Chair", "Signed. Go ahead and simulate."],
     ],
@@ -130,7 +132,7 @@ export const STEPS = [
     blob: "radial-gradient(circle at 40% 35%,#f6b2ab,#e2483d 70%)",
     chips: ["reserve ok", "price fresh", "ACCEPT"],
     card: [
-      ["Reserve after", "above $100 floor"],
+      ["Reserve after", `above $${LIMITS.minStablecoinReserveUsd} floor`],
       ["Price age", "38 s · example"],
       ["Volatility", "inside band"],
       ["Verdict", "ACCEPT"],
@@ -147,7 +149,7 @@ export const STEPS = [
     card: [
       ["Network", "devnet ✓"],
       ["Mint", "approved ✓"],
-      ["Size", "$60 ≤ $150 ✓"],
+      ["Size", `$60 ≤ $${LIMITS.maxTradeSizeUsd} ✓`],
       ["Decision", "Chair must sign"],
     ],
   },
@@ -195,8 +197,8 @@ export const INPUTS = [
 ] as const;
 
 export const OUTPUTS = [
-  ["Restricted executor", "≤$25", "#2f6b4f"],
-  ["Chair approval", "$100", "#eb6200"],
+  ["Restricted executor", `≤$${LIMITS.smallAutoLimitUsd}`, "#2f6b4f"],
+  ["Chair approval", `$${LIMITS.mediumChairLimitUsd}`, "#eb6200"],
   ["Squads v4 vault", "2-of-n", "#8a5cf0"],
   ["Audit chain", "#", "#9a6a43"],
   ["Supabase", "DB", "#3ecf8e"],

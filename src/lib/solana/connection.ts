@@ -20,10 +20,20 @@ export async function verifyDevnetGenesisHash(connection: Connection): Promise<b
   }
 }
 
+const RPC_REQUEST_TIMEOUT_MS = 10_000;
+
+// Public Devnet RPCs can hang; bound every request so a stalled node can't stall page renders.
+const timedFetch: typeof fetch = (input, init) => {
+  const timeout = AbortSignal.timeout(RPC_REQUEST_TIMEOUT_MS);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal });
+};
+
 export function createDevnetConnection(rpcUrl?: string): Connection {
   const env = parseServerEnv();
   return new Connection(rpcUrl ?? env.solanaRpcUrl, {
     commitment: "confirmed",
+    fetch: timedFetch,
   });
 }
 

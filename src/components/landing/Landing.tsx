@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { KlyroMark } from "@/components/brand/AgentAvatar";
+import { DEFAULT_POLICY_LIMITS as LIMITS } from "@/lib/policy/defaults";
 import { Icon, Symbols } from "./Icons";
 import { INTEGRATIONS } from "./examples";
 import { CommitteeDemo, PolicyDemo, Scan, RulePreview, Quorum } from "./CommitteeDemo";
@@ -721,7 +722,7 @@ function Guardrails() {
               </p>
               <div className="tiers">
                 <div className="tier rv">
-                  <span className="amt">≤ $25</span>
+                  <span className="amt">≤ ${LIMITS.smallAutoLimitUsd}</span>
                   <div>
                     <b>Small · restricted executor</b>
                     <small>
@@ -731,14 +732,14 @@ function Guardrails() {
                   </div>
                 </div>
                 <div className="tier rv d1">
-                  <span className="amt">≤ $100</span>
+                  <span className="amt">≤ ${LIMITS.mediumChairLimitUsd}</span>
                   <div>
                     <b>Medium · Chair signs</b>
                     <small>One verified Chair approval and a Squads transaction.</small>
                   </div>
                 </div>
                 <div className="tier rv d2">
-                  <span className="amt">≤ $150</span>
+                  <span className="amt">≤ ${LIMITS.maxTradeSizeUsd}</span>
                   <div>
                     <b>Large · second signer</b>
                     <small>Chair and a second signer through Squads v4.</small>

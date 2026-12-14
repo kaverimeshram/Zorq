@@ -4,6 +4,7 @@ import {
   WalletAuthError,
   type VerifiedMemberContext,
 } from "@/lib/auth/wallet-auth";
+import { inMemoryStoreAllowed, supabaseEnvConfigured } from "@/lib/config/deployment";
 import { consumeAuthNonce } from "@/lib/db/governance-repo";
 import { apiErrorResponse } from "@/lib/schemas/api";
 import type { Member, MemberRole } from "@/types/domain";
@@ -20,6 +21,16 @@ export async function authorizeMemberHeaders(params: {
 }): Promise<
   { ok: true; ctx: VerifiedMemberContext } | { ok: false; response: NextResponse }
 > {
+  if (!supabaseEnvConfigured() && !inMemoryStoreAllowed()) {
+    return {
+      ok: false,
+      response: apiErrorResponse(
+        503,
+        "ERR_PERSISTENCE_UNCONFIGURED",
+        "Committee writes are disabled until Supabase persistence is configured."
+      ),
+    };
+  }
   try {
     const ctx = authenticateCommitteeMemberRequest(params);
     const expiresAtIso = new Date((params.nowMs ?? Date.now()) + 10 * 60 * 1000).toISOString();

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketCacheHeaders } from "@/lib/http/cache";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { apiErrorResponse, coingeckoIdSchema } from "@/lib/schemas/api";
 
@@ -24,16 +25,19 @@ export async function GET(
       url.searchParams.get("refresh") === "1"
     );
 
-    return NextResponse.json({
-      coingeckoId: id,
-      days,
-      status: chart.status,
-      source: chart.source,
-      endpointRef: chart.endpointRef,
-      observedAt: chart.observedAt,
-      chart: chart.data,
-      error: chart.error ?? null,
-    });
+    return NextResponse.json(
+      {
+        coingeckoId: id,
+        days,
+        status: chart.status,
+        source: chart.source,
+        endpointRef: chart.endpointRef,
+        observedAt: chart.observedAt,
+        chart: chart.data,
+        error: chart.error ?? null,
+      },
+      { headers: marketCacheHeaders(chart.status === "available") }
+    );
   } catch (error) {
     return apiErrorResponse(
       500,
