@@ -112,7 +112,7 @@ export async function inspectDevnetVault(
       rpcStatus: "ok",
       solBalance: lamports / LAMPORTS_PER_SOL,
       tokens,
-      totalUsd: tokens.some((t) => t.mint === stablecoinMint) ? stablecoinUsd : null,
+      totalUsd: stablecoinUsd,
     };
   } catch (error) {
     return {

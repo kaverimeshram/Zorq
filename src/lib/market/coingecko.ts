@@ -1,0 +1,459 @@
+import { parseServerEnv } from "@/lib/config/env";
+import { COINGECKO_ID_REGEX } from "@/lib/schemas/api";
+import {
+  CoinDetailResponseSchema,
+  CoinsMarketsResponseSchema,
+  MarketChartResponseSchema,
+  SimplePriceResponseSchema,
+  TrendingResponseSchema,
+  type CoinDetail,
+  type MarketChart,
+  type MarketCoin,
+  type MarketDataError,
+  type MarketFetchResult,
+  type SimplePriceMap,
+} from "@/lib/schemas/market";
+import type { DataStatus } from "@/types/domain";
+import type { z } from "zod";
+
+export const DEFAULT_MARKET_CACHE_TTL_MS = 300_000; // 5 min for discovery & charts
+export const DEFAULT_PRICE_CACHE_TTL_MS = 60_000; // 60s for spot price
+export const DEFAULT_ANALYST_MAX_AGE_SECONDS = 900; // 15 min
+export const DEFAULT_TREASURER_MAX_AGE_SECONDS = 120; // 2 min
+
+export interface CoinGeckoClientOptions {
+  baseUrl?: string;
+  apiKey?: string | null;
+  isPro?: boolean;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+interface CacheEntry<T> {
+  value: T;
+  observedAt: string;
+  expiresAtMs: number;
+}
+
+export interface TrendingCoinCandidate {
+  id: string;
+  symbol: string;
+  name: string;
+  marketCapRank: number | null;
+  score: number | null;
+  priceUsd: number | null;
+}
+
+export function evaluateFreshness(
+  observedAtIso: string,
+  maxAgeSeconds: number,
+  nowMs: number = Date.now()
+): DataStatus {
+  const observedMs = Date.parse(observedAtIso);
+  if (!Number.isFinite(observedMs)) {
+    return "unavailable";
+  }
+  const ageSeconds = (nowMs - observedMs) / 1000;
+  return ageSeconds > maxAgeSeconds ? "stale" : "available";
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export class CoinGeckoClient {
+  private readonly baseUrl: string;
+  private readonly apiKey: string | null;
+  private readonly isPro: boolean;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
+  private readonly retryDelayMs: number;
+  private readonly now: () => number;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly cache = new Map<string, CacheEntry<unknown>>();
+
+  constructor(options: CoinGeckoClientOptions = {}) {
+    const env = parseServerEnv();
+    const rawBaseUrl = options.baseUrl ?? env.coingeckoApiBaseUrl;
+    this.baseUrl = rawBaseUrl.replace(/\/+$/, "");
+    this.apiKey = options.apiKey !== undefined ? options.apiKey : env.coingeckoApiKey;
+    this.isPro = options.isPro !== undefined ? options.isPro : env.coingeckoIsPro;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 8000;
+    this.maxRetries = options.maxRetries ?? 1;
+    this.retryDelayMs = options.retryDelayMs ?? 300;
+    this.now = options.now ?? (() => Date.now());
+    this.sleep = options.sleep ?? defaultSleep;
+  }
+
+  clearCache(): void {
+    this.cache.clear();
+  }
+
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (this.apiKey) {
+      headers[this.isPro ? "x-cg-pro-api-key" : "x-cg-demo-api-key"] = this.apiKey;
+    }
+    return headers;
+  }
+
+  private async requestWithSchema<T>(params: {
+    cacheKey: string;
+    pathAndQuery: string;
+    endpointRef: string;
+    assetId: string;
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>;
+    ttlMs: number;
+    forceRefresh?: boolean;
+  }): Promise<MarketFetchResult<T>> {
+    const currentMs = this.now();
+    if (!params.forceRefresh) {
+      const hit = this.cache.get(params.cacheKey) as CacheEntry<T> | undefined;
+      if (hit && hit.expiresAtMs > currentMs) {
+        return {
+          status: "available",
+          data: hit.value,
+          source: "coingecko",
+          endpointRef: params.endpointRef,
+          assetId: params.assetId,
+          observedAt: hit.observedAt,
+          cached: true,
+        };
+      }
+    }
+
+    const url = `${this.baseUrl}${params.pathAndQuery}`;
+    let lastError: MarketDataError | undefined;
+
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      try {
+        const res = await this.fetchImpl(url, {
+          method: "GET",
+          headers: this.buildHeaders(),
+          signal: controller.signal,
+          cache: "no-store",
+        });
+
+        if (res.status === 429) {
+          lastError = {
+            code: "RATE_LIMITED",
+            message: "CoinGecko API rate limit (HTTP 429) exceeded",
+            httpStatus: 429,
+          };
+          if (attempt < this.maxRetries) {
+            await this.sleep(this.retryDelayMs);
+            continue;
+          }
+          break;
+        }
+
+        if (!res.ok) {
+          lastError = {
+            code: "HTTP_ERROR",
+            message: `CoinGecko returned HTTP ${res.status}`,
+            httpStatus: res.status,
+          };
+          if (res.status >= 500 && attempt < this.maxRetries) {
+            await this.sleep(this.retryDelayMs);
+            continue;
+          }
+          break;
+        }
+
+        let rawJson: unknown;
+        try {
+          rawJson = await res.json();
+        } catch {
+          lastError = {
+            code: "INVALID_JSON",
+            message: "CoinGecko returned malformed JSON",
+            httpStatus: res.status,
+          };
+          break;
+        }
+
+        const parsed = params.schema.safeParse(rawJson);
+        if (!parsed.success) {
+          lastError = {
+            code: "SCHEMA_VALIDATION_FAILED",
+            message: `CoinGecko response failed schema validation: ${parsed.error.issues[0]?.message ?? "invalid payload"}`,
+            httpStatus: res.status,
+          };
+          break;
+        }
+
+        const observedAt = new Date(this.now()).toISOString();
+        this.cache.set(params.cacheKey, {
+          value: parsed.data,
+          observedAt,
+          expiresAtMs: this.now() + params.ttlMs,
+        });
+
+        return {
+          status: "available",
+          data: parsed.data,
+          source: "coingecko",
+          endpointRef: params.endpointRef,
+          assetId: params.assetId,
+          observedAt,
+          cached: false,
+        };
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === "AbortError";
+        lastError = {
+          code: isAbort ? "TIMEOUT" : "NETWORK_ERROR",
+          message: isAbort
+            ? `CoinGecko request timed out after ${this.timeoutMs}ms`
+            : err instanceof Error
+              ? err.message
+              : "Network error reaching CoinGecko",
+        };
+        if (attempt < this.maxRetries) {
+          await this.sleep(this.retryDelayMs);
+          continue;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    return {
+      status: "unavailable",
+      data: null,
+      source: "coingecko",
+      endpointRef: params.endpointRef,
+      assetId: params.assetId,
+      observedAt: new Date(this.now()).toISOString(),
+      cached: false,
+      error: lastError ?? {
+        code: "NETWORK_ERROR",
+        message: "CoinGecko request failed",
+      },
+    };
+  }
+
+  async ping(): Promise<{ ok: boolean; error?: string }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/ping`, {
+        method: "GET",
+        headers: this.buildHeaders(),
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return { ok: false, error: `HTTP ${res.status}` };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : "CoinGecko unreachable" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async getTrending(forceRefresh = false): Promise<MarketFetchResult<TrendingCoinCandidate[]>> {
+    const res = await this.requestWithSchema({
+      cacheKey: "trending",
+      pathAndQuery: "/search/trending",
+      endpointRef: "/api/v3/search/trending",
+      assetId: "trending",
+      schema: TrendingResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
+
+    if (res.status !== "available" || !res.data) {
+      return { ...res, data: null };
+    }
+
+    const candidates: TrendingCoinCandidate[] = res.data.coins.map((entry) => ({
+      id: entry.item.id,
+      symbol: entry.item.symbol.toUpperCase(),
+      name: entry.item.name,
+      marketCapRank: entry.item.market_cap_rank ?? null,
+      score: entry.item.score ?? null,
+      priceUsd: entry.item.data?.price ?? null,
+    }));
+
+    return { ...res, data: candidates };
+  }
+
+  async getMarkets(params: {
+    ids?: string[];
+    category?: string;
+    perPage?: number;
+    forceRefresh?: boolean;
+  }): Promise<MarketFetchResult<MarketCoin[]>> {
+    const search = new URLSearchParams({
+      vs_currency: "usd",
+      order: "volume_desc",
+      per_page: String(params.perPage ?? 20),
+      page: "1",
+      sparkline: "false",
+      price_change_percentage: "24h",
+    });
+    if (params.ids && params.ids.length > 0) {
+      search.set("ids", params.ids.join(","));
+    } else if (params.category) {
+      search.set("category", params.category);
+    }
+
+    const cacheKey = `markets:${params.category ?? "all"}:${params.ids?.join(",") ?? ""}:${params.perPage ?? 20}`;
+    return this.requestWithSchema({
+      cacheKey,
+      pathAndQuery: `/coins/markets?${search.toString()}`,
+      endpointRef: "/api/v3/coins/markets",
+      assetId: params.ids?.join(",") || params.category || "markets",
+      schema: CoinsMarketsResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh: params.forceRefresh,
+    });
+  }
+
+  async getCoinDetail(coinId: string, forceRefresh = false): Promise<MarketFetchResult<CoinDetail>> {
+    const trimmedId = coinId.trim();
+    if (!COINGECKO_ID_REGEX.test(trimmedId)) {
+      return {
+        status: "unavailable",
+        data: null,
+        source: "coingecko",
+        endpointRef: "/api/v3/coins/invalid",
+        assetId: trimmedId,
+        observedAt: new Date(this.now()).toISOString(),
+        cached: false,
+        error: {
+          code: "SCHEMA_VALIDATION_FAILED",
+          message: `Invalid CoinGecko ID: ${trimmedId}`,
+        },
+      };
+    }
+    const safeId = encodeURIComponent(trimmedId);
+    const search = new URLSearchParams({
+      localization: "false",
+      tickers: "true",
+      market_data: "true",
+      community_data: "false",
+      developer_data: "false",
+      sparkline: "false",
+    });
+
+    return this.requestWithSchema({
+      cacheKey: `coin:${safeId}`,
+      pathAndQuery: `/coins/${safeId}?${search.toString()}`,
+      endpointRef: `/api/v3/coins/${safeId}`,
+      assetId: trimmedId,
+      schema: CoinDetailResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
+  }
+
+  async getMarketChart(
+    coinId: string,
+    days: number = 30,
+    forceRefresh = false
+  ): Promise<MarketFetchResult<MarketChart>> {
+    const trimmedId = coinId.trim();
+    if (!COINGECKO_ID_REGEX.test(trimmedId)) {
+      return {
+        status: "unavailable",
+        data: null,
+        source: "coingecko",
+        endpointRef: "/api/v3/coins/invalid/market_chart",
+        assetId: trimmedId,
+        observedAt: new Date(this.now()).toISOString(),
+        cached: false,
+        error: {
+          code: "SCHEMA_VALIDATION_FAILED",
+          message: `Invalid CoinGecko ID: ${trimmedId}`,
+        },
+      };
+    }
+    const safeId = encodeURIComponent(trimmedId);
+    const search = new URLSearchParams({
+      vs_currency: "usd",
+      days: String(days),
+    });
+
+    return this.requestWithSchema({
+      cacheKey: `chart:${safeId}:${days}`,
+      pathAndQuery: `/coins/${safeId}/market_chart?${search.toString()}`,
+      endpointRef: `/api/v3/coins/${safeId}/market_chart`,
+      assetId: trimmedId,
+      schema: MarketChartResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
+  }
+
+  async getSimplePrice(
+    coinIds: string[],
+    forceRefresh = false
+  ): Promise<MarketFetchResult<SimplePriceMap>> {
+    const normalized = coinIds
+      .map((id) => id.trim())
+      .filter((id) => COINGECKO_ID_REGEX.test(id));
+    if (normalized.length === 0) {
+      return {
+        status: "unavailable",
+        data: null,
+        source: "coingecko",
+        endpointRef: "/api/v3/simple/price",
+        assetId: coinIds.join(","),
+        observedAt: new Date(this.now()).toISOString(),
+        cached: false,
+        error: {
+          code: "SCHEMA_VALIDATION_FAILED",
+          message: "No valid CoinGecko IDs supplied for simple/price",
+        },
+      };
+    }
+    const search = new URLSearchParams({
+      ids: normalized.join(","),
+      vs_currencies: "usd",
+      include_market_cap: "true",
+      include_24hr_vol: "true",
+      include_24hr_change: "true",
+      include_last_updated_at: "true",
+    });
+
+    return this.requestWithSchema({
+      cacheKey: `simple:${normalized.slice().sort().join(",")}`,
+      pathAndQuery: `/simple/price?${search.toString()}`,
+      endpointRef: "/api/v3/simple/price",
+      assetId: normalized.join(","),
+      schema: SimplePriceResponseSchema,
+      ttlMs: DEFAULT_PRICE_CACHE_TTL_MS,
+      forceRefresh,
+    });
+  }
+}
+
+let sharedClient: CoinGeckoClient | null = null;
+let sharedClientSig: string | null = null;
+
+export function getCoinGeckoClient(): CoinGeckoClient {
+  const env = parseServerEnv();
+  const sig = `${env.coingeckoApiBaseUrl}|${env.coingeckoIsPro}|${env.coingeckoApiKey ?? ""}`;
+  if (!sharedClient || sharedClientSig !== sig) {
+    sharedClient = new CoinGeckoClient({
+      baseUrl: env.coingeckoApiBaseUrl,
+      apiKey: env.coingeckoApiKey,
+      isPro: env.coingeckoIsPro,
+    });
+    sharedClientSig = sig;
+  }
+  return sharedClient;
+}

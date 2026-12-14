@@ -1,4 +1,5 @@
 import { parseServerEnv } from "@/lib/config/env";
+import { getPreviewStore } from "@/lib/db/preview-store";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
 import type {
   Committee,
@@ -57,17 +58,53 @@ function buildFallbackOverview(
     createdAt: now,
   };
 
+  const store = dataSource === "unconfigured_preview" ? getPreviewStore() : null;
+  const previewProposals = store
+    ? store.proposals
+        .filter((p) => p.committeeId === committee.id)
+        .slice(0, 10)
+        .map((p): ProposalSummary => ({
+          id: p.id,
+          committeeId: p.committeeId,
+          opportunityId: p.opportunityId,
+          coingeckoId: p.coingeckoId,
+          tokenSymbol: p.tokenSymbol,
+          tokenName: p.tokenName,
+          tokenAddress: p.tokenAddress,
+          proposedAmountUsd: p.proposedAmountUsd,
+          status: p.status,
+          autonomyTier: p.autonomyTier,
+          discoveryScore: p.discoveryScore,
+          discoveryReason: p.discoveryReason,
+          createdAt: p.createdAt,
+        }))
+    : [];
+
+  const activeProposalsCount = store
+    ? store.proposals.filter(
+        (p) =>
+          p.committeeId === committee.id &&
+          !["executed", "rejected", "blocked_by_risk", "failed"].includes(p.status)
+      ).length
+    : 0;
+
+  const pendingApprovalsCount = store
+    ? store.proposals.filter(
+        (p) => p.committeeId === committee.id && p.status === "awaiting_approval"
+      ).length
+    : 0;
+
   return {
     dataSource,
     committee,
     members: [],
     activePolicy,
     stats: {
-      activeProposals: 0,
-      pendingApprovals: 0,
+      activeProposals: activeProposalsCount,
+      pendingApprovals: pendingApprovalsCount,
       executedTodayUsd: 0,
     },
-    recentProposals: [],
+    recentProposals: previewProposals,
     recentTransactions: [],
   };
 }
