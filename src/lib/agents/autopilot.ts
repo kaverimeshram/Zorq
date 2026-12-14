@@ -157,13 +157,14 @@ export async function runAutopilotCycle(trigger: "schedule" | "manual"): Promise
       explorerUrl: executed.explorerUrl,
     });
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Autopilot cycle failed";
     return finish({
-      outcome: "failed",
+      outcome: /refused|policy|BLOCKED/i.test(message) ? "blocked" : "failed",
       proposalId,
       tokenSymbol,
       amountUsd,
       terminalStatus,
-      reason: error instanceof Error ? error.message : "Autopilot cycle failed",
+      reason: message,
       signature: null,
       explorerUrl: null,
     });

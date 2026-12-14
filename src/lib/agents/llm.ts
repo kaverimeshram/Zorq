@@ -54,13 +54,77 @@ interface ProviderCallOutput {
   tokenUsage: LlmTokenUsage;
 }
 
+type ZodDefLike = { typeName?: string; [key: string]: unknown };
+
+export function describeZodShape(schema: unknown, depth = 0): string {
+  const def = (schema as { _def?: ZodDefLike })?._def;
+  if (!def || depth > 8) return "any";
+  const inner = (key: string) => describeZodShape(def[key], depth + 1);
+  switch (def.typeName) {
+    case "ZodObject": {
+      const shape = (def.shape as () => Record<string, unknown>)();
+      const fields = Object.entries(shape).map(([key, value]) => {
+        const optional = (value as { _def?: ZodDefLike })?._def?.typeName === "ZodOptional";
+        return `${key}${optional ? "?" : ""}: ${describeZodShape(value, depth + 1)}`;
+      });
+      return `{ ${fields.join("; ")} }`;
+    }
+    case "ZodString":
+      return "string";
+    case "ZodNumber": {
+      const checks = (def.checks as Array<{ kind: string; value?: number }> | undefined) ?? [];
+      const bounds = checks
+        .filter((c) => c.kind === "min" || c.kind === "max" || c.kind === "int")
+        .map((c) => (c.kind === "int" ? "integer" : `${c.kind} ${c.value}`));
+      return bounds.length ? `number (${bounds.join(", ")})` : "number";
+    }
+    case "ZodBoolean":
+      return "boolean";
+    case "ZodEnum":
+      return (def.values as string[]).map((v) => JSON.stringify(v)).join(" | ");
+    case "ZodNativeEnum":
+      return Object.values(def.values as Record<string, unknown>)
+        .map((v) => JSON.stringify(v))
+        .join(" | ");
+    case "ZodLiteral":
+      return JSON.stringify(def.value);
+    case "ZodArray":
+      return `Array<${inner("type")}>`;
+    case "ZodOptional":
+      return inner("innerType");
+    case "ZodNullable":
+      return `${inner("innerType")} | null`;
+    case "ZodDefault":
+    case "ZodCatch":
+    case "ZodReadonly":
+      return inner("innerType");
+    case "ZodEffects":
+      return inner("schema");
+    case "ZodPipeline":
+      return inner("in");
+    case "ZodUnion":
+    case "ZodDiscriminatedUnion":
+      return (def.options as unknown[]).map((o) => describeZodShape(o, depth + 1)).join(" | ");
+    case "ZodRecord":
+      return `Record<string, ${inner("valueType")}>`;
+    case "ZodNull":
+      return "null";
+    default:
+      return "any";
+  }
+}
+
+const RETRYABLE_PROVIDER_STATUS = new Set([404, 429, 500, 502, 503, 504]);
+const PROVIDER_RETRY_DELAYS_MS = [1_500, 4_000];
+const GEMINI_OVERLOAD_FALLBACK_MODEL = "gemini-2.5-flash-lite";
+
 function defaultModelForProvider(
   role: AgentKind,
   provider: "openai" | "anthropic" | "gemini"
 ): string {
   if (provider === "openai") return role === "scout" ? "gpt-4o-mini" : "gpt-4o";
   if (provider === "anthropic") return "claude-3-7-sonnet-latest";
-  return role === "scout" ? "gemini-2.5-flash" : "gemini-2.5-pro";
+  return "gemini-2.5-flash";
 }
 
 export function resolveAgentModelConfig(role: AgentKind): {
@@ -390,12 +454,14 @@ export async function generateValidatedJsonWithRepair<T>(params: {
   }
 
   const effectiveModelId = params.customInvoker ? `custom:${params.request.role}` : modelId;
+  const systemPrompt = `${params.request.systemPrompt}\n\nOutput a single JSON object with exactly this shape. Use the exact enum values shown (case-sensitive); "?" marks optional fields:\n${describeZodShape(params.request.schema)}`;
+
   const invoke = async (prompt: string): Promise<ProviderCallOutput & { isCustom?: boolean }> => {
     if (params.customInvoker) {
       const text = await params.customInvoker({
         role: params.request.role,
         modelId: effectiveModelId,
-        systemPrompt: params.request.systemPrompt,
+        systemPrompt,
         userPrompt: prompt,
       });
       return {
@@ -409,13 +475,31 @@ export async function generateValidatedJsonWithRepair<T>(params: {
     if (mode === "deterministic") {
       throw new Error("Unexpected deterministic mode during external provider call");
     }
-    return invokeConfiguredProvider({
-      role: params.request.role,
-      modelId,
-      mode,
-      systemPrompt: params.request.systemPrompt,
-      userPrompt: prompt,
-    });
+    const modelsToTry = mode === "gemini" && modelId !== GEMINI_OVERLOAD_FALLBACK_MODEL
+      ? [modelId, GEMINI_OVERLOAD_FALLBACK_MODEL]
+      : [modelId];
+    let lastError: unknown;
+    for (const candidateModel of modelsToTry) {
+      for (let attempt = 0; attempt < PROVIDER_RETRY_DELAYS_MS.length + 1; attempt++) {
+        try {
+          return await invokeConfiguredProvider({
+            role: params.request.role,
+            modelId: candidateModel,
+            mode,
+            systemPrompt,
+            userPrompt: prompt,
+          });
+        } catch (err) {
+          lastError = err;
+          const status = (err as { status?: number }).status;
+          if (!status || !RETRYABLE_PROVIDER_STATUS.has(status)) break;
+          const delay = PROVIDER_RETRY_DELAYS_MS[attempt];
+          if (delay === undefined) break;
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      }
+    }
+    throw lastError;
   };
 
   let prompt = params.request.userPrompt;
