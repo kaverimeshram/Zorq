@@ -22,9 +22,33 @@ const AGENT_ROUTES = [
   /^\/api\/agents\/autopilot$/,
 ];
 
-// Counters live in this server instance's memory: they stop bursts from one client but are
-// not a global quota across instances; put a shared limiter (e.g. Vercel Firewall) in front for that.
+// In-memory counters stop bursts per instance. Agent routes also use a shared counter in
+// Supabase (klyro_rate_limit_hit) so the quota holds across serverless instances.
 const hits = new Map<string, { count: number; resetAt: number }>();
+const SHARED_TIMEOUT_MS = 800;
+
+async function sharedLimitAllows(key: string, limit: number): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return true;
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/klyro_rate_limit_hit`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_key: key, p_window_seconds: WINDOW_MS / 1000, p_limit: limit }),
+      signal: AbortSignal.timeout(SHARED_TIMEOUT_MS),
+    });
+    if (!res.ok) return true;
+    return (await res.json()) !== false;
+  } catch {
+    // The per-instance limiter above still applies if the shared store is unreachable.
+    return true;
+  }
+}
 
 function bucketFor(method: string, pathname: string): Bucket {
   if (method === "GET" || method === "HEAD") {
@@ -52,7 +76,7 @@ function error(
   return NextResponse.json({ error: { code, message } }, { status, headers });
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { method } = request;
   const { pathname } = request.nextUrl;
 
@@ -97,6 +121,12 @@ export function middleware(request: NextRequest) {
         "Retry-After": String(retryAfter),
       },
     );
+  }
+
+  if (bucket === "agent" && !(await sharedLimitAllows(key, LIMITS.agent))) {
+    return error(429, "ERR_RATE_LIMITED", "Too many requests. Try again shortly.", {
+      "Retry-After": String(WINDOW_MS / 1000),
+    });
   }
 
   return NextResponse.next();

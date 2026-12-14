@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Search } from "lucide-react";
 import { TxReceipt } from "@/components/transactions/TxReceipt";
+import { RulesPlayground, type PlaygroundToken } from "@/components/try/RulesPlayground";
 import type { AutopilotRunResult } from "@/lib/agents/autopilot";
 import type { TransactionSummary } from "@/types/domain";
 
@@ -55,10 +56,12 @@ export function TryClient({
   latestTransaction,
   runs,
   mandate,
+  approvedTokens,
 }: {
   latestTransaction: TransactionSummary | null;
   runs: AutopilotRunResult[];
   mandate: { autoExecutionEnabled: boolean; smallAutoLimitUsd: number; mediumChairLimitUsd: number };
+  approvedTokens: PlaygroundToken[];
 }) {
   const [address, setAddress] = useState(EXAMPLES[0]!.address);
   const [result, setResult] = useState<TokenCheck | null>(null);
@@ -88,7 +91,7 @@ export function TryClient({
         <h1 className="k-h1 text-ink">Try Klyro</h1>
         <p className="mt-1 max-w-2xl text-sm text-ink-2">
           Klyro is a treasury agent for Solana teams. AI agents find and research trades with live CoinGecko data,
-          fixed rules decide what needs a human, and a Squads multisig vault moves the money. Three things to try,
+          fixed rules decide what needs a human, and a Squads multisig vault moves the money. Four things to try,
           no wallet needed.
         </p>
       </header>
@@ -107,8 +110,8 @@ export function TryClient({
         <p className="mt-3 text-xs text-ink-2">
           The agent&apos;s mandate: up to ${mandate.smallAutoLimitUsd} a trade it may execute alone
           {mandate.autoExecutionEnabled ? "" : " (currently switched off, so every trade waits for a human)"}; up to $
-          {mandate.mediumChairLimitUsd} the Chair signs; above that two signers. Squads enforces the agent&apos;s
-          daily cap on-chain.
+          {mandate.mediumChairLimitUsd} the Chair signs; above that both signers. Squads enforces every tier
+          on-chain.
         </p>
       </section>
 
@@ -194,8 +197,10 @@ export function TryClient({
         ) : null}
       </section>
 
+      <RulesPlayground tokens={approvedTokens} />
+
       <section className="rounded-2xl border border-line k-surface p-5">
-        <h2 className="font-display text-lg font-bold text-ink">2. See a real transaction it made</h2>
+        <h2 className="font-display text-lg font-bold text-ink">3. See a real transaction it made</h2>
         {latestTransaction ? (
           <div className="mt-3 space-y-2 text-xs">
             <TxReceipt tx={latestTransaction} />
@@ -221,7 +226,7 @@ export function TryClient({
       </section>
 
       <section className="rounded-2xl border border-line k-surface p-5">
-        <h2 className="font-display text-lg font-bold text-ink">3. Watch the agent work on its own</h2>
+        <h2 className="font-display text-lg font-bold text-ink">4. Watch the agent work on its own</h2>
         <p className="mt-1 text-xs text-ink-2">
           Autopilot runs the whole committee on a schedule: find an idea, research it, challenge it, check the rules.
           It executes only inside its mandate and hands everything else to the signers.

@@ -15,8 +15,8 @@ afterEach(() => {
 });
 
 describe("API middleware", () => {
-  it("rejects oversized and length-less request bodies before any route runs", () => {
-    const big = middleware(
+  it("rejects oversized and length-less request bodies before any route runs", async () => {
+    const big = await middleware(
       apiRequest("/api/proposals", {
         method: "POST",
         headers: { "content-length": String(64 * 1024 + 1), "x-real-ip": "10.0.0.1" },
@@ -24,7 +24,7 @@ describe("API middleware", () => {
     );
     expect(big.status).toBe(413);
 
-    const chunked = middleware(
+    const chunked = await middleware(
       apiRequest("/api/proposals", {
         method: "POST",
         headers: { "transfer-encoding": "chunked", "x-real-ip": "10.0.0.2" },
@@ -33,7 +33,8 @@ describe("API middleware", () => {
     expect(chunked.status).toBe(411);
   });
 
-  it("rate-limits agent routes per client and leaves other clients alone", () => {
+  it("rate-limits agent routes per client and leaves other clients alone", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     const scan = (ip: string) =>
       middleware(
         apiRequest("/api/opportunities/scan", {
@@ -41,11 +42,31 @@ describe("API middleware", () => {
           headers: { "content-length": "2", "x-real-ip": ip },
         })
       );
-    for (let i = 0; i < 10; i += 1) expect(scan("10.0.0.3").status).toBe(200);
-    const limited = scan("10.0.0.3");
+    for (let i = 0; i < 10; i += 1) expect((await scan("10.0.0.3")).status).toBe(200);
+    const limited = await scan("10.0.0.3");
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(scan("10.0.0.4").status).toBe(200);
+    expect((await scan("10.0.0.4")).status).toBe(200);
+  });
+
+  it("enforces the shared Supabase counter across instances and fails open if it is down", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    const scan = () =>
+      middleware(
+        apiRequest("/api/opportunities/scan", {
+          method: "POST",
+          headers: { "content-length": "2", "x-real-ip": "10.0.0.9" },
+        })
+      );
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("false", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await scan()).status).toBe(429);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/rest/v1/rpc/klyro_rate_limit_hit");
+
+    fetchMock.mockRejectedValueOnce(new Error("down"));
+    expect((await scan()).status).toBe(200);
+    vi.unstubAllGlobals();
   });
 });
 

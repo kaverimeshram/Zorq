@@ -28,6 +28,11 @@ export default async function TryPage() {
         smallAutoLimitUsd: overview.activePolicy.smallAutoLimitUsd,
         mediumChairLimitUsd: overview.activePolicy.mediumChairLimitUsd,
       }}
+      approvedTokens={overview.activePolicy.approvedTokens.map((t) => ({
+        mint: t.mint,
+        symbol: t.symbol,
+        coingeckoId: t.coingeckoId,
+      }))}
     />
   );
 }

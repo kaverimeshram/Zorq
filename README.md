@@ -8,8 +8,9 @@ Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** tr
 
 ### What a judge can check in 60 seconds
 1. Open [/try](https://klyro-sable-five.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
-2. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
-3. Open [Transactions](https://klyro-sable-five.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
+2. On the same page, pick a token and slide the trade size: Klyro runs its real policy rules against the live treasury and tells you whether the agent may do it alone, the Chair must sign, both signers must sign, or it is blocked.
+3. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
+4. Open [Transactions](https://klyro-sable-five.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
 
 ### The agent's mandate
 - **Up to $25:** the agent trades by itself through a Squads v4 **spending limit** (25 tUSDC per day, only to the escrow). Solana enforces the cap, so a leaked agent key can't move more.
@@ -53,7 +54,7 @@ Scout ──► Analyst ──► Risk ──► Treasurer ──► Policy engi
 1. **Scout** scans CoinGecko's trending Solana DEX pools (`/onchain/networks/solana/trending_pools`) for long-tail tokens, plus markets and trending data, and promotes candidates into proposals. Autopilot keeps Scout to the policy allowlist, so the agent never acts alone on a long-tail token.
 2. **Analyst** writes the thesis. Every claim cites an evidence snapshot (endpoint, value, timestamp). Missing data is reported as unavailable, never guessed.
 3. **Risk** independently challenges the thesis and can reject it: thin DEX liquidity, top-10 holder concentration, honeypot flags, active mint or freeze authority, drawdown, price staleness.
-4. **Treasurer** sizes the trade against the live treasury balance and a fresh quote.
+4. **Treasurer** sizes the trade against the live treasury balance and a fresh CoinGecko price, and attaches a read-only **Jupiter mainnet quote** for the same size (route, fill price, and its gap to CoinGecko spot in bps) as evidence.
 5. **Policy engine** (plain TypeScript, no model) checks trade size, exposure, stablecoin reserve, slippage, price age and the daily limit, then decides who must approve.
 6. **Humans** vote with wallet-signed requests. Up to $100 needs the Chair; above $100 needs the Chair and a second signer. Restricted auto-execution (≤ $25) is off by default.
 7. **Execution**: up to $100 the Chair signs one Squads spending-limit transfer. Above $100 the Chair signs a transaction that creates the Squads vault transaction, opens its proposal and approves it; the second signer then approves and executes it from the same proposal page. The vault moves stablecoin to the execution escrow, and a memo anchors the proposal ID and quote hash. The receipt and every step land in a hash-chained audit log.
@@ -76,7 +77,7 @@ Scout ──► Analyst ──► Risk ──► Treasurer ──► Policy engi
 - **Roles.** Chair, Signer and Observer, enforced server-side. In production the first Chair can only be `BOOTSTRAP_CHAIR_WALLET`.
 - **Devnet only.** The server verifies the Devnet genesis hash before any transaction.
 - **Supabase RLS.** Browsers get read-only access; policy publishing and audit writes go through the server with the service role. Production refuses writes if Supabase isn't configured.
-- **Hardening.** CSP and security headers, 64 KB body limit, per-IP rate limits, RPC timeouts. API keys stay server-side.
+- **Hardening.** CSP and security headers, 64 KB body limit, per-IP rate limits (agent routes share one counter in Supabase across serverless instances), RPC timeouts. API keys stay server-side.
 
 ## Run it locally
 
@@ -87,7 +88,7 @@ pnpm install
 cp .env.example .env.local        # fill in Supabase, CoinGecko and wallet values
 ```
 
-1. **Database**: run `supabase/migrations/0001` to `0004`, then `supabase/seed.sql` (Supabase SQL editor or `supabase db push`).
+1. **Database**: run `supabase/migrations/0001` to `0006`, then `supabase/seed.sql` (Supabase SQL editor or `supabase db push`).
 2. **Squads multisig** (pays from your Devnet wallet):
    ```bash
    node scripts/squads-devnet-setup.mjs --create-key chair.json --members chair.json,signer.json --threshold 1
@@ -136,7 +137,7 @@ Unit tests cover the policy engine, wallet-auth replay protection, CoinGecko par
 ## Limitations
 
 - **Devnet only.** Execution moves test stablecoin from the Squads vault to an escrow account instead of swapping on a DEX, because Devnet has no liquid pool for the test token.
-- **Rate limits are per server process.** Use a shared store for multi-instance production.
+- **Jupiter quotes are reference evidence.** The Devnet trade pays the escrow; the mainnet route is quoted, not sent.
 
 ## Project structure
 

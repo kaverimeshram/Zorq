@@ -506,57 +506,91 @@ export async function generateValidatedJsonWithRepair<T>(params: {
     throw lastError;
   };
 
-  let prompt = params.request.userPrompt;
-  let lastErrors: string[] = [];
+  const generateWith = async (
+    call: (prompt: string) => Promise<ProviderCallOutput & { isCustom?: boolean }>
+  ): Promise<StructuredGenerationResult<T>> => {
+    let prompt = params.request.userPrompt;
+    let lastErrors: string[] = [];
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const output = await invoke(prompt);
-    const usedModel = output.isCustom ? effectiveModelId : output.modelId;
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(extractJsonObject(output.text));
-    } catch (err) {
-      lastErrors = [
-        `Invalid JSON: ${err instanceof Error ? err.message : "parse error"}`,
-      ];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const output = await call(prompt);
+      const usedModel = output.isCustom ? effectiveModelId : output.modelId;
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(extractJsonObject(output.text));
+      } catch (err) {
+        lastErrors = [
+          `Invalid JSON: ${err instanceof Error ? err.message : "parse error"}`,
+        ];
+        if (attempt < 2) {
+          prompt = `${params.request.userPrompt}\n\nREPAIR REQUIRED: Your previous output was not valid JSON (${lastErrors[0]}). Return ONLY valid JSON matching the schema.`;
+          continue;
+        }
+        throw new AgentOutputValidationError(
+          params.request.role,
+          usedModel,
+          `${params.request.role} returned invalid JSON after 1 repair attempt`,
+          lastErrors
+        );
+      }
+
+      const validated = params.request.schema.safeParse(parsedJson);
+      if (validated.success) {
+        return {
+          data: validated.data,
+          modelId: usedModel,
+          provider: output.isCustom ? "custom" : output.provider,
+          latencyMs: Date.now() - startedAt,
+          tokenUsage: output.tokenUsage,
+          usedFallback: false,
+          attempts: attempt,
+        };
+      }
+
+      lastErrors = validated.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
       if (attempt < 2) {
-        prompt = `${params.request.userPrompt}\n\nREPAIR REQUIRED: Your previous output was not valid JSON (${lastErrors[0]}). Return ONLY valid JSON matching the schema.`;
+        prompt = `${params.request.userPrompt}\n\nREPAIR REQUIRED: Your previous JSON failed schema validation on these paths:\n${lastErrors.join(
+          "\n"
+        )}\nFix ONLY those validation errors and return valid JSON.`;
         continue;
       }
-      throw new AgentOutputValidationError(
-        params.request.role,
-        usedModel,
-        `${params.request.role} returned invalid JSON after 1 repair attempt`,
-        lastErrors
-      );
     }
 
-    const validated = params.request.schema.safeParse(parsedJson);
-    if (validated.success) {
-      return {
-        data: validated.data,
-        modelId: usedModel,
-        provider: output.isCustom ? "custom" : output.provider,
-        latencyMs: Date.now() - startedAt,
-        tokenUsage: output.tokenUsage,
-        usedFallback: false,
-        attempts: attempt,
-      };
-    }
+    throw new AgentOutputValidationError(
+      params.request.role,
+      effectiveModelId,
+      `${params.request.role} failed Zod validation after 1 repair attempt: ${lastErrors.join("; ")}`,
+      lastErrors
+    );
+  };
 
-    lastErrors = validated.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
-    if (attempt < 2) {
-      prompt = `${params.request.userPrompt}\n\nREPAIR REQUIRED: Your previous JSON failed schema validation on these paths:\n${lastErrors.join(
-        "\n"
-      )}\nFix ONLY those validation errors and return valid JSON.`;
-      continue;
+  try {
+    return await generateWith(invoke);
+  } catch (err) {
+    // A model that keeps breaking the schema gets replaced by the next configured provider
+    // (e.g. Gemini -> Groq). Still fails closed: never falls back to deterministic output.
+    if (
+      !(err instanceof AgentOutputValidationError) ||
+      params.customInvoker ||
+      mode === "deterministic" ||
+      !parseServerEnv().allowAiProviderFallback
+    ) {
+      throw err;
     }
+    for (const sec of getSecondaryConfiguredProviders(mode)) {
+      try {
+        return await generateWith((prompt) =>
+          callSingleProviderOnce({
+            mode: sec,
+            modelId: defaultModelForProvider(params.request.role, sec),
+            systemPrompt,
+            userPrompt: prompt,
+          })
+        );
+      } catch {
+        // try the next configured provider
+      }
+    }
+    throw err;
   }
-
-  throw new AgentOutputValidationError(
-    params.request.role,
-    effectiveModelId,
-    `${params.request.role} failed Zod validation after 1 repair attempt: ${lastErrors.join("; ")}`,
-    lastErrors
-  );
 }
