@@ -6,7 +6,7 @@ import type { AutopilotRunResult } from "@/lib/agents/autopilot";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Try Klyro" };
+export const metadata = { title: "Try Zorq" };
 
 export default async function TryPage() {
   const overview = await getCommitteeOverview();

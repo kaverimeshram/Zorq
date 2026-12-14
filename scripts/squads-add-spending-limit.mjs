@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Grants Klyro's autonomous executor an on-chain Squads v4 spending limit on the
+ * Grants Zorq's autonomous executor an on-chain Squads v4 spending limit on the
  * treasury vault: at most --amount test stablecoin per --period, only to the
  * escrow recipient. Squads enforces the cap, so a leaked executor key can never
  * move more than that. Runs a config transaction (create -> propose -> approve ->
@@ -107,7 +107,7 @@ await confirm(
         destinations: [escrow],
       },
     ],
-    memo: `klyro: agent mandate ${amountUi}/${periodKey}`,
+    memo: `zorq: agent mandate ${amountUi}/${periodKey}`,
   })
 );
 await confirm(

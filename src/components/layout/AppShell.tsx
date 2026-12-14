@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { KlyroMark } from "@/components/brand/AgentAvatar";
+import { ZorqMark } from "@/components/brand/AgentAvatar";
 
 const WalletMultiButton = dynamic(
   async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
@@ -39,8 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">
             <Link href="/" className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight">
-              <KlyroMark className="h-8 w-8" />
-              <span>klyro</span>
+              <ZorqMark className="h-8 w-8" />
+              <span>zorq</span>
             </Link>
 
             <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
@@ -94,14 +94,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="relative isolate mt-12 overflow-hidden px-4 pt-8 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink-3">
-          <span>Klyro · AI Investment Committee on Solana Devnet</span>
+          <span>Zorq · AI trading agent for Solana treasuries · Devnet</span>
           <span>Non-Custodial Governance &amp; Deterministic Treasury Policy Engine</span>
         </div>
         <p
           aria-hidden="true"
           className="mt-4 select-none text-center font-display text-[clamp(96px,20vw,280px)] font-extrabold leading-[0.8] tracking-[-0.04em] text-[#6f826f]"
         >
-          klyro
+          zorq
         </p>
         <div
           aria-hidden="true"

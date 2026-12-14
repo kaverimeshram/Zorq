@@ -30,7 +30,7 @@ async function getMintDecimals(mint: string): Promise<number> {
 
 /**
  * Read-only Jupiter mainnet quote for buying `outputMint` with `inputUsd` of USDC.
- * Used as reference evidence only: Klyro executes on Devnet and never sends this route.
+ * Used as reference evidence only: Zorq executes on Devnet and never sends this route.
  */
 export async function getJupiterMainnetQuote(params: {
   outputMint: string;

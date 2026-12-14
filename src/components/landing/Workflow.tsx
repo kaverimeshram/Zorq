@@ -43,7 +43,7 @@ export function Handoff() {
               <span className="lanyard" />
               <div className="badge swap">
                 <div className="badge-top">
-                  <span>klyro · committee</span>
+                  <span>zorq · committee</span>
                   <span>AI AGENT</span>
                 </div>
                 <div className="badge-mid">

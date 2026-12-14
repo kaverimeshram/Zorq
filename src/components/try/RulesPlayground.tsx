@@ -9,13 +9,13 @@ export interface PlaygroundToken {
   coingeckoId: string;
 }
 
-const OFF_LIST: PlaygroundToken = {
+export const OFF_LIST: PlaygroundToken = {
   mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
   symbol: "BONK (not on the approved list)",
   coingeckoId: "bonk",
 };
 
-const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style: string }> = {
+export const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style: string }> = {
   ALLOWED: {
     text: "The agent may execute this alone, inside its on-chain spending limit.",
     style: "border-positive/50 bg-positive/10 text-positive",
@@ -67,7 +67,7 @@ export function RulesPlayground({ tokens }: { tokens: PlaygroundToken[] }) {
     <section className="rounded-2xl border border-line k-surface p-5">
       <h2 className="font-display text-lg font-bold text-ink">2. Propose a trade and see who must sign</h2>
       <p className="mt-1 text-xs text-ink-2">
-        Pick a token and an amount. Klyro runs its real rules against the live treasury and today&apos;s spending, the
+        Pick a token and an amount. Zorq runs its real rules against the live treasury and today&apos;s spending, the
         same check every agent proposal goes through. Nothing is executed.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">

@@ -16,16 +16,20 @@ function Svg({ className, title, children }: AvatarProps & { children: React.Rea
   );
 }
 
-export function KlyroMark({ animated, ...props }: AvatarProps & { animated?: boolean }) {
+export function ZorqMark({ animated, ...props }: AvatarProps & { animated?: boolean }) {
   return (
     <Svg {...props}>
       <path
-        fill="var(--color-ember)"
-        d="M5 15C5 8 9 5 15 5S25 8 25 15V24L40 8Q47 1 54 8Q60 14 53 21L41 32L54 44Q61 51 54 57Q47 63 40 56L25 40V49C25 56 21 59 15 59S5 56 5 49Z"
+        d="M12 12H50L14 52H52"
+        fill="none"
+        stroke="var(--color-ember)"
+        strokeWidth="11"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
         className="k-check"
-        d="m47 32 4.5 4.5L61 26"
+        d="m42 34 4.5 4.5L56 29"
         fill="none"
         stroke="#287650"
         strokeWidth="5.5"
@@ -34,8 +38,8 @@ export function KlyroMark({ animated, ...props }: AvatarProps & { animated?: boo
       />
       {animated && (
         <g fill="var(--color-ink)">
-          <rect className="eye" x="11" y="26" width="4.5" height="9" rx="2.25" />
-          <rect className="eye" x="21" y="26" width="4.5" height="9" rx="2.25" />
+          <rect className="eye" x="20" y="8.5" width="4" height="7" rx="2" />
+          <rect className="eye" x="30" y="8.5" width="4" height="7" rx="2" />
         </g>
       )}
     </Svg>

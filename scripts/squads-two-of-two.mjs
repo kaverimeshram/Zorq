@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Moves the Klyro treasury multisig to 2-of-2 and gives the Chair an on-chain
+ * Moves the Zorq treasury multisig to 2-of-2 and gives the Chair an on-chain
  * daily cap, so every tier of the mandate is enforced by Squads itself:
  *   - agent: its own spending limit (scripts/squads-add-spending-limit.mjs)
  *   - Chair alone: up to --chair-amount per day, escrow only (new spending limit)
@@ -107,7 +107,7 @@ await confirm(
       },
       { __kind: "ChangeThreshold", newThreshold: 2 },
     ],
-    memo: `klyro: 2-of-2 + chair mandate ${chairAmountUi}/day`,
+    memo: `zorq: 2-of-2 + chair mandate ${chairAmountUi}/day`,
   })
 );
 await confirm(

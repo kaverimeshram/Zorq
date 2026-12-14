@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Landing } from "@/components/landing/Landing";
 
-describe("Klyro homepage", () => {
+describe("Zorq homepage", () => {
   const html = renderToStaticMarkup(createElement(Landing));
 
   it("links to the workspace and gives every in-page link a destination", () => {

@@ -2794,3 +2794,35 @@ html:has(.landing) {
     height: 100vh;
   }
 }
+
+.landing .steps3 {
+  list-style: none;
+  margin: 26px auto 8px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 880px;
+  text-align: left;
+}
+.landing .steps3 li {
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: #fffaf3;
+  display: grid;
+  gap: 4px;
+}
+.landing .steps3 b {
+  font-size: 15px;
+}
+.landing .steps3 span {
+  color: var(--ink2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+@media (max-width: 720px) {
+  .landing .steps3 {
+    grid-template-columns: 1fr;
+  }
+}
