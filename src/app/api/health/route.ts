@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseServerEnv } from "@/lib/config/env";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
+import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { checkSolanaRpcHealth, createDevnetConnection } from "@/lib/solana/connection";
 import type { HealthStatus } from "@/types/domain";
 
@@ -25,14 +26,18 @@ export async function GET(): Promise<NextResponse<HealthStatus | { error: { code
       dbStatus = error ? "error" : "ok";
     }
 
-    const rpcHealth = await checkSolanaRpcHealth(createDevnetConnection(env.solanaRpcUrl));
+    const [rpcHealth, cgHealth] = await Promise.all([
+      checkSolanaRpcHealth(createDevnetConnection(env.solanaRpcUrl)),
+      getCoinGeckoClient().ping(),
+    ]);
 
     const payload: HealthStatus = {
       ok: rpcHealth.ok && dbStatus !== "error",
       network: "devnet",
-      milestone: 1,
+      milestone: 2,
       db: dbStatus,
       solanaRpc: rpcHealth.ok ? "ok" : "error",
+      coingecko: cgHealth.ok ? "ok" : "error",
       details: {
         rpcEndpoint: sanitizeRpcOrigin(env.solanaRpcUrl),
         supabaseConfigured: configured,
