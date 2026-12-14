@@ -86,6 +86,8 @@ export async function runAutopilotCycle(trigger: "schedule" | "manual"): Promise
       proposedAmountUsd: policy.autoExecutionEnabled ? policy.smallAutoLimitUsd : undefined,
       maxCandidates: 3,
       forceRefresh: true,
+      // The agent may only act alone on allowlisted tokens; long-tail finds go to humans via manual scans.
+      scoutScope: "allowlist",
     });
     proposalId = out.bundle.proposal.id;
     tokenSymbol = out.bundle.proposal.tokenSymbol;

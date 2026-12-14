@@ -122,7 +122,11 @@ function defaultModelForProvider(
   role: AgentKind,
   provider: "openai" | "anthropic" | "gemini"
 ): string {
-  if (provider === "openai") return role === "scout" ? "gpt-4o-mini" : "gpt-4o";
+  if (provider === "openai") {
+    const configured = parseServerEnv().openaiModelId;
+    if (configured) return configured;
+    return role === "scout" ? "gpt-4o-mini" : "gpt-4o";
+  }
   if (provider === "anthropic") return "claude-3-7-sonnet-latest";
   return "gemini-2.5-flash";
 }
@@ -222,7 +226,7 @@ async function callSingleProviderOnce(params: {
 
   try {
     if (params.mode === "openai") {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      const res = await fetch(`${env.openaiBaseUrl}/chat/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -240,7 +244,7 @@ async function callSingleProviderOnce(params: {
         signal: controller.signal,
       });
       if (!res.ok) {
-        const err = new Error(`OpenAI API failed with HTTP ${res.status}`);
+        const err = new Error(`OpenAI-compatible API failed with HTTP ${res.status}`);
         (err as { status?: number }).status = res.status;
         throw err;
       }
@@ -395,7 +399,7 @@ async function invokeConfiguredProvider(params: {
   try {
     return await tryWithTransientRetry(params.mode, params.modelId);
   } catch (primaryErr) {
-    if (env.committeeLlmMode === "auto" && env.allowAiProviderFallback) {
+    if (env.allowAiProviderFallback) {
       const secondaries = getSecondaryConfiguredProviders(params.mode);
       for (const sec of secondaries) {
         try {

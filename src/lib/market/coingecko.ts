@@ -7,6 +7,7 @@ import {
   MarketChartResponseSchema,
   OnchainTokenDataResponseSchema,
   OnchainTokenInfoResponseSchema,
+  OnchainTrendingPoolsResponseSchema,
   SearchResponseSchema,
   SimplePriceResponseSchema,
   TrendingResponseSchema,
@@ -20,6 +21,7 @@ import {
   type SearchCoinItem,
   type SimplePriceMap,
 } from "@/lib/schemas/market";
+import { toFiniteNumber } from "@/lib/market/onchain";
 import type { DataStatus } from "@/types/domain";
 import type { z } from "zod";
 
@@ -44,6 +46,23 @@ interface CacheEntry<T> {
   value: T;
   observedAt: string;
   expiresAtMs: number;
+}
+
+/** A Solana token surfaced by an on-chain trending pool (the long tail of DEX-traded tokens). */
+export interface OnchainPoolCandidate {
+  mint: string;
+  coingeckoId: string | null;
+  symbol: string;
+  name: string;
+  poolAddress: string;
+  poolName: string;
+  poolCreatedAt: string | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  priceUsd: number | null;
+  priceChange24hPct: number | null;
+  fdvUsd: number | null;
+  marketCapUsd: number | null;
 }
 
 export interface TrendingCoinCandidate {
@@ -294,6 +313,48 @@ export class CoinGeckoClient {
       priceUsd: entry.item.data?.price ?? null,
     }));
 
+    return { ...res, data: candidates };
+  }
+
+  /** Trending Solana DEX pools (GeckoTerminal) with their base tokens: where long-tail activity is right now. */
+  async getOnchainTrendingPools(forceRefresh = false): Promise<MarketFetchResult<OnchainPoolCandidate[]>> {
+    const res = await this.requestWithSchema({
+      cacheKey: "onchain-trending-pools:solana",
+      pathAndQuery: "/onchain/networks/solana/trending_pools?include=base_token&duration=24h&page=1",
+      endpointRef: "/api/v3/onchain/networks/solana/trending_pools",
+      assetId: "solana-trending-pools",
+      schema: OnchainTrendingPoolsResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
+    if (res.status !== "available" || !res.data) {
+      return { ...res, data: null };
+    }
+    const tokens = new Map(res.data.included.map((t) => [t.id, t.attributes]));
+    const seen = new Set<string>();
+    const candidates: OnchainPoolCandidate[] = [];
+    for (const pool of res.data.data) {
+      const tokenId = pool.relationships?.base_token?.data?.id;
+      const token = tokenId ? tokens.get(tokenId) : undefined;
+      if (!token || !SOLANA_ADDRESS_REGEX.test(token.address) || seen.has(token.address)) continue;
+      seen.add(token.address);
+      const a = pool.attributes;
+      candidates.push({
+        mint: token.address,
+        coingeckoId: token.coingecko_coin_id ?? null,
+        symbol: (token.symbol ?? "").toUpperCase() || token.address.slice(0, 4),
+        name: token.name ?? token.symbol ?? token.address,
+        poolAddress: a.address,
+        poolName: a.name,
+        poolCreatedAt: a.pool_created_at ?? null,
+        liquidityUsd: toFiniteNumber(a.reserve_in_usd),
+        volume24hUsd: toFiniteNumber(a.volume_usd?.h24),
+        priceUsd: toFiniteNumber(a.base_token_price_usd),
+        priceChange24hPct: toFiniteNumber(a.price_change_percentage?.h24),
+        fdvUsd: toFiniteNumber(a.fdv_usd),
+        marketCapUsd: toFiniteNumber(a.market_cap_usd),
+      });
+    }
     return { ...res, data: candidates };
   }
 

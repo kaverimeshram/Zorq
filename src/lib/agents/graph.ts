@@ -771,11 +771,13 @@ export async function runFullCommitteePipeline(params: {
   forceRefresh?: boolean;
   nowMs?: number;
   customInvoker?: StructuredModelInvoker;
+  scoutScope?: "long_tail" | "allowlist";
 }): Promise<CommitteeWorkflowOutput> {
   const scan = await runScoutDiscovery({
     committeeId: params.committeeId,
     policy: params.policy,
     coingecko: params.coingecko,
+    scope: params.scoutScope,
     maxCandidates: params.maxCandidates ?? 3,
     forceRefresh: params.forceRefresh,
     customInvoker: params.customInvoker,
