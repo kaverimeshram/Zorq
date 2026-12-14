@@ -1,9 +1,12 @@
+import { createPrivateKey, randomUUID, sign } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Connection } from "@solana/web3.js";
+import { Keypair, type Connection } from "@solana/web3.js";
 import { NextResponse } from "next/server";
 import { runDeliberationWorkflow } from "@/lib/agents/graph";
 import { runScoutDiscovery } from "@/lib/agents/scout";
 import { runTreasurerAgent } from "@/lib/agents/treasurer";
+import { buildWalletAuthMessage, sha256BodyHex } from "@/lib/auth/wallet-auth";
+import { addOrUpdateCommitteeMember } from "@/lib/db/governance-repo";
 import { inspectSolanaTokenOnDevnet } from "@/lib/market/solana-token";
 import { listAuditEvents, verifyAuditChain } from "@/lib/db/audit";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
@@ -480,7 +483,45 @@ describe("Milestone 2 Multi-Agent Workflow & Persistence", () => {
     expect(result.bundle.treasurerProposal).toBeNull();
   });
 
-  it("validates API payloads, guards researching status (409), and preserves existing amount on workflow entry", async () => {
+  it("validates API payloads, guards unauthenticated/researching state, and preserves existing amount", async () => {
+    const overview = await getCommitteeOverview();
+    const chairKp = Keypair.generate();
+    await addOrUpdateCommitteeMember({
+      committeeId: overview.committee.id,
+      walletAddress: chairKp.publicKey.toBase58(),
+      displayName: "M2 Test Chair",
+      role: "chair",
+      actor: "test",
+    });
+
+    const signAuth = (action: string, targetId: string, bodyStr = "") => {
+      const ts = new Date().toISOString();
+      const nonce = randomUUID();
+      const msg = buildWalletAuthMessage({
+        action,
+        committeeId: overview.committee.id,
+        targetId,
+        timestamp: ts,
+        nonce,
+        bodySha256: sha256BodyHex(bodyStr),
+      });
+      const pkcs8 = Buffer.concat([
+        Buffer.from("302e020100300506032b657004220420", "hex"),
+        Buffer.from(chairKp.secretKey.slice(0, 32)),
+      ]);
+      const sig = sign(
+        null,
+        Buffer.from(msg, "utf8"),
+        createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" })
+      ).toString("base64");
+      return {
+        "x-wallet-address": chairKp.publicKey.toBase58(),
+        "x-wallet-signature": sig,
+        "x-wallet-timestamp": ts,
+        "x-wallet-nonce": nonce,
+      };
+    };
+
     const badRes = await createProposalRoute(
       new Request("http://localhost/api/proposals", {
         method: "POST",
@@ -491,18 +532,32 @@ describe("Milestone 2 Multi-Agent Workflow & Persistence", () => {
     expect(badRes).toBeInstanceOf(NextResponse);
     expect(badRes.status).toBe(400);
 
-    const createRes = await createProposalRoute(
+    const createBody = JSON.stringify({
+      coingeckoId: "solana",
+      tokenAddress: SOLANA_MINT,
+      tokenSymbol: "SOL",
+      tokenName: "Solana",
+      proposedAmountUsd: 140,
+      discoveryReason: "Route contract validation test proposal for Solana Devnet.",
+    });
+
+    const unauthRes = await createProposalRoute(
       new Request("http://localhost/api/proposals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          coingeckoId: "solana",
-          tokenAddress: SOLANA_MINT,
-          tokenSymbol: "SOL",
-          tokenName: "Solana",
-          proposedAmountUsd: 140,
-          discoveryReason: "Route contract validation test proposal for Solana Devnet.",
-        }),
+        body: createBody,
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const createRes = await createProposalRoute(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...signAuth("CREATE_PROPOSAL", overview.committee.id, createBody),
+        },
+        body: createBody,
       })
     );
     expect(createRes.status).toBe(201);
@@ -518,16 +573,23 @@ describe("Milestone 2 Multi-Agent Workflow & Persistence", () => {
     });
 
     const conflictDeliberate = await deliberateRoute(
-      new Request(`http://localhost/api/proposals/${proposalId}/deliberate`, { method: "POST" }),
+      new Request(`http://localhost/api/proposals/${proposalId}/deliberate`, {
+        method: "POST",
+        headers: signAuth("DELIBERATE_PROPOSAL", proposalId),
+      }),
       { params: Promise.resolve({ id: proposalId }) }
     );
     expect(conflictDeliberate.status).toBe(409);
 
+    const wfBody = JSON.stringify({ proposalId });
     const conflictWorkflow = await workflowRoute(
       new Request("http://localhost/api/committee/workflow", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ proposalId }),
+        headers: {
+          "Content-Type": "application/json",
+          ...signAuth("RUN_WORKFLOW", proposalId, wfBody),
+        },
+        body: wfBody,
       })
     );
     expect(conflictWorkflow.status).toBe(409);
