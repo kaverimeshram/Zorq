@@ -34,6 +34,7 @@ import {
 import { fetchVerifiedExecutionQuote, type RouteQuoteVerification } from "@/lib/solana/quotes";
 import {
   buildSquadsAnchorTransaction,
+  buildSquadsSpendingLimitTransferTransaction,
   buildSquadsVaultTransferTransaction,
   inspectSquadsMultisig,
 } from "@/lib/solana/squads";
@@ -360,6 +361,54 @@ export async function prepareProposalTransaction(params: {
       );
     }
     const env = parseServerEnv();
+    const mandateStablecoin = snapshot.multisigVault.tokens.find(
+      (t) => t.mint === overview.committee.baseStablecoinMint
+    );
+    const mandateAmountRaw = quote.inputAmountRaw ? BigInt(quote.inputAmountRaw) : null;
+    const mandateMultisig = squadsStatus.multisigAddress;
+    if (
+      env.squadsSpendingLimitAddress &&
+      env.devnetEscrowRecipient &&
+      mandateMultisig &&
+      squadsStatus.existsOnDevnet &&
+      mandateStablecoin &&
+      mandateAmountRaw !== null &&
+      mandateAmountRaw > 0n
+    ) {
+      if (
+        executorKeypair.publicKey.toBase58() === overview.committee.treasuryAddress ||
+        (overview.committee.restrictedExecutorAddress &&
+          executorKeypair.publicKey.toBase58() !== overview.committee.restrictedExecutorAddress)
+      ) {
+        throw new ExecutionServiceError(
+          422,
+          "ERR_POLICY_VIOLATION",
+          "Restricted executor keypair violates separation or configured committee address invariant."
+        );
+      }
+      try {
+        const built = await buildSquadsSpendingLimitTransferTransaction({
+          connection,
+          executorKeypair,
+          multisigAddress: mandateMultisig,
+          spendingLimitAddress: env.squadsSpendingLimitAddress,
+          stablecoinMint: overview.committee.baseStablecoinMint,
+          stablecoinDecimals: mandateStablecoin.decimals,
+          recipientOwner: env.devnetEscrowRecipient,
+          amountRaw: mandateAmountRaw,
+          proposalId: bundle.proposal.id,
+          quoteHash: quote.quoteHash,
+        });
+        serializedTxBase64 = built.serializedTxBase64;
+        squadsTxStatus = "spending_limit_prepared";
+      } catch (err) {
+        throw new ExecutionServiceError(
+          422,
+          "ERR_POLICY_VIOLATION",
+          `Agent mandate refused on chain rules: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    } else {
     const built = await buildRestrictedSmallTradeTransaction({
       connection,
       executorKeypair,
@@ -373,6 +422,7 @@ export async function prepareProposalTransaction(params: {
       routeId: quote.routeId,
     });
     serializedTxBase64 = built.serializedTxBase64;
+    }
   } else {
     const feePayer = params.feePayer ?? params.actor;
     const targetMultisig =

@@ -60,12 +60,12 @@ export function Landing() {
               </span>
             </h1>
             <p className="lead settle" style={{ animationDelay: ".35s" }}>
-              Four AI agents research and challenge trade ideas on Solana Devnet. Policy sets the limits.
-              Your committee decides who signs.
+              A treasury agent for Solana teams. AI agents research tokens with live CoinGecko data and argue
+              for and against each trade. Fixed rules and your signers decide what the Squads vault does.
             </p>
             <div className="acts settle" style={{ animationDelay: ".45s" }}>
-              <a className="btn btn-soft" href="#meeting">
-                Watch the demo
+              <a className="btn btn-soft" href="/try">
+                Try it in 60 seconds
               </a>
               <a className="btn btn-dark" href="#how">
                 How it works

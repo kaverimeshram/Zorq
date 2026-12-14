@@ -19,6 +19,7 @@ const AGENT_ROUTES = [
   /^\/api\/committee\/workflow$/,
   /^\/api\/proposals\/[^/]+\/deliberate$/,
   /^\/api\/policy\/evaluate$/,
+  /^\/api\/agents\/autopilot$/,
 ];
 
 // Counters live in this server instance's memory: they stop bursts from one client but are

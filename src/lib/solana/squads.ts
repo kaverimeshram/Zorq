@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  Keypair,
   PublicKey,
   Transaction,
   TransactionInstruction,
@@ -9,6 +10,7 @@ import {
   buildAtomicVaultExecutionInstructions,
   inspectMultisigWithSdk,
   isSquadsV4SdkAvailable,
+  loadSquadsV4Sdk,
 } from "@/lib/solana/squads-v4-sdk";
 import type { SquadsMultisigStatus } from "@/types/domain";
 
@@ -424,5 +426,87 @@ export async function buildSquadsVaultTransferTransaction(params: {
     squadsProposalPda: built.proposalPda.toBase58(),
     squadsTransactionIndex: params.nextTransactionIndex,
     vaultPda: built.vaultPda.toBase58(),
+  };
+}
+
+/**
+ * Autonomous small-trade execution through a Squads v4 spending limit: the agent's
+ * executor key may move at most the limit's amount per period, only to the limit's
+ * destinations, straight from the multisig vault. Squads enforces the cap on chain.
+ */
+export async function buildSquadsSpendingLimitTransferTransaction(params: {
+  connection: Connection;
+  executorKeypair: Keypair;
+  multisigAddress: string;
+  spendingLimitAddress: string;
+  stablecoinMint: string;
+  stablecoinDecimals: number;
+  recipientOwner: string;
+  amountRaw: bigint;
+  proposalId: string;
+  quoteHash: string;
+}): Promise<{ serializedTxBase64: string; vaultPda: string }> {
+  const sdk = await loadSquadsV4Sdk();
+  if (!sdk) throw new Error("Squads v4 SDK unavailable; cannot build spending-limit transfer.");
+  const multisigPda = new PublicKey(params.multisigAddress);
+  const spendingLimit = new PublicKey(params.spendingLimitAddress);
+  const mint = new PublicKey(params.stablecoinMint);
+  const destination = new PublicKey(params.recipientOwner);
+  const executor = params.executorKeypair.publicKey;
+
+  const limit = await sdk.accounts.SpendingLimit.fromAccountAddress(params.connection, spendingLimit);
+  if (!limit.multisig.equals(multisigPda)) throw new Error("Spending limit belongs to a different multisig.");
+  if (!limit.mint.equals(mint)) throw new Error("Spending limit is for a different mint than the treasury stablecoin.");
+  if (!limit.members.some((m) => m.equals(executor))) {
+    throw new Error("Executor key is not a member of the Squads spending limit.");
+  }
+  if (limit.destinations.length > 0 && !limit.destinations.some((d) => d.equals(destination))) {
+    throw new Error("Escrow recipient is not an allowed destination of the Squads spending limit.");
+  }
+  const periodSeconds = [0, 86_400, 604_800, 2_592_000][Number(limit.period)] ?? 0;
+  const lastReset = Number(limit.lastReset.toString());
+  const periodElapsed = periodSeconds > 0 && Date.now() / 1000 - lastReset >= periodSeconds;
+  const remainingRaw = periodElapsed
+    ? BigInt(limit.amount.toString())
+    : BigInt(limit.remainingAmount.toString());
+  if (params.amountRaw > remainingRaw) {
+    throw new Error(
+      `Squads spending limit has ${remainingRaw} raw units left this period; trade needs ${params.amountRaw}.`
+    );
+  }
+
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+  const useIx = sdk.instructions.spendingLimitUse({
+    multisigPda,
+    member: executor,
+    spendingLimit,
+    mint,
+    vaultIndex: limit.vaultIndex,
+    amount: Number(params.amountRaw),
+    decimals: params.stablecoinDecimals,
+    destination,
+    memo: `klyro:${params.proposalId}`,
+  });
+  const tx = new Transaction({ recentBlockhash: blockhash, feePayer: executor });
+  tx.add(
+    useIx,
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: executor, isSigner: true, isWritable: false }],
+      data: Buffer.from(
+        JSON.stringify({
+          app: "klyro",
+          mode: "agent_mandate",
+          proposalId: params.proposalId,
+          quoteHash: params.quoteHash.slice(0, 16),
+        }),
+        "utf8"
+      ),
+    })
+  );
+  tx.sign(params.executorKeypair);
+  return {
+    serializedTxBase64: tx.serialize().toString("base64"),
+    vaultPda: deriveSquadsVaultPda(multisigPda, limit.vaultIndex).toBase58(),
   };
 }

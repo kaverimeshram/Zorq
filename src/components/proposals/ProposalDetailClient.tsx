@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { EvidenceTable } from "@/components/committee/EvidenceTable";
+import { ProposalJourney } from "@/components/proposals/ProposalJourney";
 import { StatusBadge } from "@/components/committee/StatusBadge";
 import {
   base64ToUint8,
@@ -428,6 +429,8 @@ export function ProposalDetailClient({
           {actionMsg}
         </div>
       ) : null}
+
+      <ProposalJourney bundle={bundle} />
 
       {/* Summary Metadata Cards */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

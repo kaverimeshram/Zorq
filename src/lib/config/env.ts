@@ -50,6 +50,7 @@ const ServerEnvSchema = z.object({
   treasurerModelId: optionalNonEmptyString,
   devnetSmallExecutorSecret: optionalNonEmptyString,
   devnetEscrowRecipient: optionalPubkeySchema,
+  squadsSpendingLimitAddress: optionalPubkeySchema,
   bootstrapChairWallet: optionalPubkeySchema,
   devnetAmmApiUrl: httpUrlSchema,
 });
@@ -87,6 +88,7 @@ export function parseServerEnv(env: Record<string, string | undefined> = process
     treasurerModelId: env.TREASURER_MODEL_ID,
     devnetSmallExecutorSecret: env.DEVNET_SMALL_EXECUTOR_SECRET,
     devnetEscrowRecipient: env.DEVNET_ESCROW_RECIPIENT,
+    squadsSpendingLimitAddress: env.SQUADS_SPENDING_LIMIT_ADDRESS,
     bootstrapChairWallet: env.BOOTSTRAP_CHAIR_WALLET,
     devnetAmmApiUrl: env.DEVNET_AMM_API_URL || "https://api-v3-devnet.raydium.io",
   });

@@ -14,6 +14,7 @@ const WalletMultiButton = dynamic(
 );
 
 const NAV_ITEMS = [
+  { href: "/try", label: "Try it" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/committee", label: "Committee Room" },
   { href: "/opportunities", label: "Opportunities" },

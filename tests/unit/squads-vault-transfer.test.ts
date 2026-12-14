@@ -40,7 +40,7 @@ describe("buildSquadsVaultTransferTransaction", () => {
 
     const vault = deriveSquadsVaultPda(multisig, 0);
     expect(built.vaultPda).toBe(vault.toBase58());
-    const execute = tx.instructions[3];
+    const execute = tx.instructions[3]!;
     const keys = execute.keys.map((k) => k.pubkey.toBase58());
     expect(keys).toContain(deriveAssociatedTokenAddress(vault, mint).toBase58());
     expect(keys).toContain(deriveAssociatedTokenAddress(recipient, mint).toBase58());
