@@ -9,13 +9,13 @@ export interface PlaygroundToken {
   coingeckoId: string;
 }
 
-const OFF_LIST: PlaygroundToken = {
+export const OFF_LIST: PlaygroundToken = {
   mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
   symbol: "BONK (not on the approved list)",
   coingeckoId: "bonk",
 };
 
-const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style: string }> = {
+export const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style: string }> = {
   ALLOWED: {
     text: "The agent may execute this alone, inside its on-chain spending limit.",
     style: "border-positive/50 bg-positive/10 text-positive",

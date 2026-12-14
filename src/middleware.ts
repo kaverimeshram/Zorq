@@ -20,6 +20,7 @@ const AGENT_ROUTES = [
   /^\/api\/proposals\/[^/]+\/deliberate$/,
   /^\/api\/policy\/evaluate$/,
   /^\/api\/agents\/autopilot$/,
+  /^\/api\/sandbox\/vote$/,
 ];
 
 // In-memory counters stop bursts per instance. Agent routes also use a shared counter in
