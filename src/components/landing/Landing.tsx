@@ -44,7 +44,7 @@ export function Landing() {
         <section className="hero">
           <div className="wrap">
             <p className="eyebrow settle">
-              <span className="dot live"></span> Live on Devnet · Squads v4 · CoinGecko
+              <span className="dot live"></span> AI treasury agent for Solana teams
             </p>
             <h1 className="h-display h1">
               <span className="w settle">Give</span>{" "}
@@ -72,9 +72,8 @@ export function Landing() {
               </span>
             </h1>
             <p className="lead settle" style={{ animationDelay: ".45s" }}>
-              Zorq&apos;s AI agents research Solana tokens with live CoinGecko data and propose trades for
-              your team&apos;s treasury. Small trades run inside an on-chain spending limit, bigger ones wait
-              for your signers, and Solana enforces every limit. Even a hacked agent can&apos;t overspend.
+              Zorq&apos;s AI agents research Solana tokens with live CoinGecko data and trade your team&apos;s
+              treasury. Small trades run inside an on-chain spending limit. Bigger ones wait for your signers.
             </p>
             <div className="acts settle" style={{ animationDelay: ".5s" }}>
               <a className="btn btn-dark" href="/try">
@@ -90,7 +89,7 @@ export function Landing() {
               </a>
             </div>
             <p className="micro settle" style={{ animationDelay: ".55s" }}>
-              No wallet or signup needed. Devnet only, no real funds.
+              No wallet or signup needed. Runs on Solana Devnet with Squads v4.
             </p>
             <ul className="proof settle" style={{ animationDelay: ".6s" }} aria-label="What is already live">
               <li>
