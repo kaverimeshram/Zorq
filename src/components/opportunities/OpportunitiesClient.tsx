@@ -289,22 +289,22 @@ export function OpportunitiesClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-50">Market Opportunities</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="k-h1 text-ink">Market Opportunities</h1>
+          <p className="mt-1 text-sm text-ink-2">
             Live CoinGecko discovery feed run server-side by the Scout Agent ({dataSource}).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-1.5 text-xs text-slate-300">
+          <label className="flex items-center gap-2 rounded-lg border border-line-strong bg-sunk/60 px-3 py-1.5 text-xs text-ink-2">
             <span>Max</span>
             <select
               value={maxCandidates}
               onChange={(e) => setMaxCandidates(Number(e.target.value))}
-              className="bg-transparent font-mono text-slate-100 focus:outline-none"
+              className="bg-transparent font-mono text-ink focus:outline-none"
             >
               {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n} className="bg-slate-900">
+                <option key={n} value={n} className="bg-sunk">
                   {n}
                 </option>
               ))}
@@ -315,7 +315,7 @@ export function OpportunitiesClient({
             type="button"
             disabled={scanning}
             onClick={() => handleScanMarket(false)}
-            className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-ember/40 bg-ember/15 px-3.5 py-2 text-xs font-semibold text-ember-ink hover:bg-ember/25 disabled:opacity-50"
           >
             <Search className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>{scanning ? "Scanning CoinGecko..." : "Scan CoinGecko (Scout)"}</span>
@@ -325,7 +325,7 @@ export function OpportunitiesClient({
             type="button"
             disabled={scanning}
             onClick={() => handleScanMarket(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-positive/40 bg-positive/15 px-3.5 py-2 text-xs font-semibold text-positive hover:bg-positive/25 disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Scan &amp; Run Full Committee</span>
@@ -336,9 +336,9 @@ export function OpportunitiesClient({
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="flex items-start gap-2.5 rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
           <div>
             <p className="font-semibold">Market Scan / Workflow Error</p>
             <p className="mt-0.5">{errorMsg}</p>
@@ -347,22 +347,22 @@ export function OpportunitiesClient({
       ) : null}
 
       {statusNote ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-positive/40 bg-positive/10 px-4 py-3 text-xs text-positive">
           <span>{statusNote}</span>
-          <Link href="/committee" className="font-semibold text-sky-300 underline hover:text-sky-200">
+          <Link href="/committee" className="font-semibold text-ember-ink underline hover:text-ember-ink">
             Inspect in Committee Room →
           </Link>
         </div>
       ) : null}
 
       {/* Live CoinGecko Token Search */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5 text-xs">
+      <section className="rounded-2xl border border-line k-surface p-5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">
+            <h2 className="font-display text-lg font-bold text-ink">
               Search Live CoinGecko Token Directory
             </h2>
-            <p className="mt-0.5 text-slate-400">
+            <p className="mt-0.5 text-ink-2">
               Search CoinGecko IDs and click a result to populate manual committee evaluation.
             </p>
           </div>
@@ -372,12 +372,12 @@ export function OpportunitiesClient({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="e.g. jupiter, bonk, pyth"
-              className="rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-1.5 text-slate-100 placeholder-slate-500"
+              className="rounded-lg border border-line-strong bg-sunk/60 px-3 py-1.5 text-ink placeholder-ink-3"
             />
             <button
               type="submit"
               disabled={searchingCg}
-              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+              className="rounded-lg border border-ember/40 bg-ember/15 px-3 py-1.5 font-semibold text-ember-ink hover:bg-ember/25 disabled:opacity-50"
             >
               {searchingCg ? "Searching..." : "Search CoinGecko"}
             </button>
@@ -395,14 +395,14 @@ export function OpportunitiesClient({
                   setManualName(c.name);
                   setManualMint("");
                 }}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#0d1322] px-3 py-2 text-left hover:border-sky-500/40"
+                className="flex items-center justify-between rounded-lg border border-line bg-sunk/60 px-3 py-2 text-left hover:border-ember/40"
               >
                 <div>
-                  <span className="font-semibold text-slate-100">{c.symbol.toUpperCase()}</span>{" "}
-                  <span className="text-slate-400">({c.name})</span>
-                  <div className="font-mono text-[10px] text-slate-500">{c.id}</div>
+                  <span className="font-semibold text-ink">{c.symbol.toUpperCase()}</span>{" "}
+                  <span className="text-ink-2">({c.name})</span>
+                  <div className="font-mono text-[10px] text-ink-3">{c.id}</div>
                 </div>
-                <span className="font-mono text-[10px] text-sky-300">
+                <span className="font-mono text-[10px] text-ember-ink">
                   {c.market_cap_rank ? `#${c.market_cap_rank}` : "Select"}
                 </span>
               </button>
@@ -412,52 +412,52 @@ export function OpportunitiesClient({
       </section>
 
       {/* Direct CoinGecko Proposal Submission */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+      <section className="rounded-2xl border border-line k-surface p-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-100">
+          <h2 className="font-display text-lg font-bold text-ink">
             Submit Token Directly to Committee Workflow
           </h2>
-          <span className="font-mono text-[11px] text-slate-400">
+          <span className="font-mono text-[11px] text-ink-2">
             Non-executing Milestone 2 evaluation
           </span>
         </div>
 
         <form onSubmit={handleManualSubmit} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="block text-xs">
-            <span className="text-slate-400">CoinGecko ID</span>
+            <span className="text-ink-2">CoinGecko ID</span>
             <input
               type="text"
               required
               value={manualId}
               onChange={(e) => setManualId(e.target.value)}
               placeholder="solana"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 font-mono text-slate-100"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 font-mono text-ink"
             />
           </label>
           <label className="block text-xs">
-            <span className="text-slate-400">Symbol</span>
+            <span className="text-ink-2">Symbol</span>
             <input
               type="text"
               required
               value={manualSymbol}
               onChange={(e) => setManualSymbol(e.target.value)}
               placeholder="SOL"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 font-mono text-slate-100"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 font-mono text-ink"
             />
           </label>
           <label className="block text-xs">
-            <span className="text-slate-400">Token Name</span>
+            <span className="text-ink-2">Token Name</span>
             <input
               type="text"
               required
               value={manualName}
               onChange={(e) => setManualName(e.target.value)}
               placeholder="Solana"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 text-slate-100"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 text-ink"
             />
           </label>
           <label className="block text-xs">
-            <span className="text-slate-400">Proposed USD</span>
+            <span className="text-ink-2">Proposed USD</span>
             <input
               type="number"
               min="1"
@@ -465,47 +465,47 @@ export function OpportunitiesClient({
               required
               value={manualAmountUsd}
               onChange={(e) => setManualAmountUsd(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 font-mono text-slate-100"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 font-mono text-ink"
             />
           </label>
           <div className="flex items-end">
             <button
               type="submit"
               disabled={submittingManual}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-sunk px-3 py-2 text-xs font-semibold text-ink hover:bg-sunk-2 disabled:opacity-50"
             >
               <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{submittingManual ? "Running Agents..." : "Run Committee"}</span>
             </button>
           </div>
           <label className="block text-xs sm:col-span-2 lg:col-span-2">
-            <span className="text-slate-400">Solana Mint (Optional)</span>
+            <span className="text-ink-2">Solana Mint (Optional)</span>
             <input
               type="text"
               value={manualMint}
               onChange={(e) => setManualMint(e.target.value)}
               placeholder="Base58 SPL Mint (blank = unavailable)"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 font-mono text-slate-200"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 font-mono text-ink"
             />
           </label>
           <label className="block text-xs sm:col-span-2 lg:col-span-3">
-            <span className="text-slate-400">Discovery Context</span>
+            <span className="text-ink-2">Discovery Context</span>
             <input
               type="text"
               required
               minLength={10}
               value={manualReason}
               onChange={(e) => setManualReason(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-2 text-slate-200"
+              className="mt-1 w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 text-ink"
             />
           </label>
         </form>
       </section>
 
       {/* Persisted Opportunities Table */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+      <section className="rounded-2xl border border-line k-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-100">
+          <h2 className="font-display text-lg font-bold text-ink">
             Discovered CoinGecko Opportunities ({filteredOpportunities.length})
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -514,13 +514,13 @@ export function OpportunitiesClient({
               value={tableFilter}
               onChange={(e) => setTableFilter(e.target.value)}
               placeholder="Filter symbol or signal..."
-              className="rounded-lg border border-slate-700 bg-[#0d1322] px-2.5 py-1 text-slate-100 placeholder-slate-500"
+              className="rounded-lg border border-line-strong bg-sunk/60 px-2.5 py-1 text-ink placeholder-ink-3"
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter by data freshness status"
-              className="rounded-lg border border-slate-700 bg-[#0d1322] px-2.5 py-1 text-slate-100"
+              className="rounded-lg border border-line-strong bg-sunk/60 px-2.5 py-1 text-ink"
             >
               <option value="all">All Statuses</option>
               <option value="available">Available</option>
@@ -530,7 +530,7 @@ export function OpportunitiesClient({
             <button
               type="button"
               onClick={() => refreshOpportunities().catch((e) => setErrorMsg(String(e)))}
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200"
+              className="inline-flex items-center gap-1.5 text-xs text-ink-2 hover:text-ink"
             >
               <RefreshCw className="h-3 w-3" aria-hidden="true" />
               <span>Reload</span>
@@ -541,7 +541,7 @@ export function OpportunitiesClient({
         <div tabIndex={0} role="region" aria-label="CoinGecko Opportunities Table" className="table-scroll-region mt-4">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
+              <tr className="border-b border-line text-ink-2">
                 <th scope="col" className="py-2.5 pr-4 font-medium">Asset</th>
                 <th scope="col" className="py-2.5 pr-4 font-medium">Signal &amp; Score</th>
                 <th scope="col" className="py-2.5 pr-4 font-medium">Spot Price</th>
@@ -554,48 +554,48 @@ export function OpportunitiesClient({
             <tbody>
               {filteredOpportunities.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
+                  <td colSpan={7} className="py-8 text-center text-ink-2">
                     No CoinGecko opportunities persisted yet or matching your filter. Click{" "}
-                    <strong className="text-slate-200">Scan CoinGecko (Scout)</strong> above to fetch live market listings.
+                    <strong className="text-ink">Scan CoinGecko (Scout)</strong> above to fetch live market listings.
                   </td>
                 </tr>
               ) : (
                 filteredOpportunities.map((opp) => (
-                  <tr key={opp.id} className="border-b border-slate-800/60 text-slate-200 align-top">
+                  <tr key={opp.id} className="border-b border-line text-ink align-top">
                     <th scope="row" className="py-3 pr-4 font-normal">
-                      <div className="font-semibold text-slate-100">
-                        {opp.tokenSymbol} <span className="text-slate-400">({opp.tokenName})</span>
+                      <div className="font-semibold text-ink">
+                        {opp.tokenSymbol} <span className="text-ink-2">({opp.tokenName})</span>
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-[11px] text-ink-3">
                         cg:{opp.coingeckoId} · {opp.tokenAddress ? opp.tokenAddress.slice(0, 10) + "..." : "mint: unavailable"}
                       </div>
-                      <p className="mt-1 max-w-md text-[11px] leading-relaxed text-slate-400">
+                      <p className="mt-1 max-w-md text-[11px] leading-relaxed text-ink-2">
                         {opp.discoveryReason}
                       </p>
                     </th>
                     <td className="py-3 pr-4 font-mono">
-                      <div className="text-slate-200">{opp.signalType}</div>
-                      <div className="text-sky-300">{opp.discoveryScore.toFixed(1)} / 100</div>
+                      <div className="text-ink">{opp.signalType}</div>
+                      <div className="text-ember-ink">{opp.discoveryScore.toFixed(1)} / 100</div>
                     </td>
                     <td className="py-3 pr-4 font-mono">{fmtUsd(opp.marketSnapshot.priceUsd)}</td>
                     <td
                       className={`py-3 pr-4 font-mono ${
                         opp.marketSnapshot.priceChange24hPct === null
-                          ? "text-slate-400"
+                          ? "text-ink-2"
                           : opp.marketSnapshot.priceChange24hPct >= 0
-                            ? "text-emerald-300"
-                            : "text-rose-300"
+                            ? "text-positive"
+                            : "text-danger"
                       }`}
                     >
                       {fmtPct(opp.marketSnapshot.priceChange24hPct)}
                     </td>
                     <td className="py-3 pr-4 font-mono text-[11px]">
                       <div>Vol: {fmtUsd(opp.marketSnapshot.volume24hUsd)}</div>
-                      <div className="text-slate-400">MCap: {fmtUsd(opp.marketSnapshot.marketCapUsd)}</div>
+                      <div className="text-ink-2">MCap: {fmtUsd(opp.marketSnapshot.marketCapUsd)}</div>
                     </td>
                     <td className="py-3 pr-4">
                       <StatusBadge value={opp.dataStatus} />
-                      <div className="mt-1 font-mono text-[10px] text-slate-500">
+                      <div className="mt-1 font-mono text-[10px] text-ink-3">
                         {new Date(opp.observedAt).toISOString().slice(11, 19)}Z
                       </div>
                     </td>
@@ -604,7 +604,7 @@ export function OpportunitiesClient({
                         type="button"
                         disabled={promotingId === opp.id}
                         onClick={() => handlePromoteAndDeliberate(opp)}
-                        className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                        className="rounded-lg border border-ember/40 bg-ember/10 px-2.5 py-1.5 text-[11px] font-semibold text-ember-ink hover:bg-ember/20 disabled:opacity-50"
                       >
                         {promotingId === opp.id ? "Deliberating..." : "Promote & Deliberate"}
                       </button>

@@ -20,11 +20,11 @@ export default async function ProposalDetailsPage({
   if (!bundle) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold text-slate-50">Proposal Not Found</h1>
-        <p className="text-sm text-slate-400">
+        <h1 className="k-h1 text-ink">Proposal Not Found</h1>
+        <p className="text-sm text-ink-2">
           No persisted proposal was found for ID <code className="font-mono">{id}</code>.
         </p>
-        <Link href="/committee" className="text-sm font-medium text-sky-400 hover:underline">
+        <Link href="/committee" className="text-sm font-medium text-ember-ink hover:underline">
           ← Return to Committee Room
         </Link>
       </div>
