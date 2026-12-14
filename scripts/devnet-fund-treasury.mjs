@@ -8,7 +8,7 @@
  *  2. Mints tUSDC into the Squads vault and the restricted executor.
  *  3. Creates the escrow recipient's tUSDC account and tops up SOL for fees.
  *
- * Usage: node scripts/devnet-fund-treasury.mjs --chair-key ~/.klyro-devnet-keys/chair.json [--vault 1000 --executor 300]
+ * Usage: node scripts/devnet-fund-treasury.mjs --chair-key ~/.zorq-devnet-keys/chair.json [--vault 1000 --executor 300]
  * Requires NEXT_PUBLIC_TREASURY_VAULT_ADDRESS, NEXT_PUBLIC_RESTRICTED_EXECUTOR_ADDRESS and
  * DEVNET_ESCROW_RECIPIENT in .env.local (run scripts/squads-devnet-setup.mjs first).
  */

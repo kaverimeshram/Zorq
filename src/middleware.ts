@@ -24,7 +24,7 @@ const AGENT_ROUTES = [
 ];
 
 // In-memory counters stop bursts per instance. Agent routes also use a shared counter in
-// Supabase (klyro_rate_limit_hit) so the quota holds across serverless instances.
+// Supabase (zorq_rate_limit_hit) so the quota holds across serverless instances.
 const hits = new Map<string, { count: number; resetAt: number }>();
 const SHARED_TIMEOUT_MS = 800;
 
@@ -33,7 +33,7 @@ async function sharedLimitAllows(key: string, limit: number): Promise<boolean> {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) return true;
   try {
-    const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/klyro_rate_limit_hit`, {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/zorq_rate_limit_hit`, {
       method: "POST",
       headers: {
         apikey: serviceKey,

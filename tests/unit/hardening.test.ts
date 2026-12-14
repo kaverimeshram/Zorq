@@ -62,7 +62,7 @@ describe("API middleware", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response("false", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     expect((await scan()).status).toBe(429);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/rest/v1/rpc/klyro_rate_limit_hit");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/rest/v1/rpc/zorq_rate_limit_hit");
 
     fetchMock.mockRejectedValueOnce(new Error("down"));
     expect((await scan()).status).toBe(200);

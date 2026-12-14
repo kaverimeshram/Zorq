@@ -228,7 +228,7 @@ export const INTEGRATIONS = [
 ] as const;
 
 export const COMMANDS = [
-  ["c", "$ git clone https://github.com/kaverimeshram/Klyro && cd Klyro"],
+  ["c", "$ git clone https://github.com/kaverimeshram/Zorq && cd Zorq"],
   ["c", "$ pnpm install"],
   ["d", "  dependencies installed"],
   ["c", "$ node scripts/devnet-setup.mjs"],

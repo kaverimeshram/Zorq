@@ -4,14 +4,21 @@
 
 Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** track.
 
-**Live app:** https://klyro-sable-five.vercel.app · **Try it without a wallet:** https://klyro-sable-five.vercel.app/try
+**Live app:** https://zorq-agent.vercel.app · **Try it without a wallet:** https://zorq-agent.vercel.app/try
 
 ### What a judge can check in 60 seconds
-1. Open [/try](https://klyro-sable-five.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
+1. Open [/try](https://zorq-agent.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
 2. On the same page, pick a token and slide the trade size: Zorq runs its real policy rules against the live treasury and tells you whether the agent may do it alone, the Chair must sign, both signers must sign, or it is blocked.
 3. Still on /try, click **Create my demo wallet** and sign a vote. The key never leaves your browser. Solana verifies your signature on Devnet (Ed25519 program) and records the vote, then the real Squads treasury is asked to accept a proposal from your wallet and refuses it (`NotAMember`). Only the committee's own signers can move funds.
 4. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
-5. Open [Transactions](https://klyro-sable-five.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
+5. Open [Transactions](https://zorq-agent.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
+
+### Screenshots
+| Homepage | Judge sandbox: Squads refuses a demo wallet |
+|---|---|
+| ![Zorq homepage](docs/screenshots/home.png) | ![Judge sandbox on /try](docs/screenshots/sandbox.png) |
+| **Proposal: six steps from data to vault** | **Transactions in plain English** |
+| ![Executed proposal](docs/screenshots/proposal.png) | ![Transactions page](docs/screenshots/transactions.png) |
 
 ### The agent's mandate
 - **Up to $25:** the agent trades by itself through a Squads v4 **spending limit** (25 tUSDC per day, only to the escrow). Solana enforces the cap, so a leaked agent key can't move more.
@@ -89,7 +96,7 @@ pnpm install
 cp .env.example .env.local        # fill in Supabase, CoinGecko and wallet values
 ```
 
-1. **Database**: run `supabase/migrations/0001` to `0006`, then `supabase/seed.sql` (Supabase SQL editor or `supabase db push`).
+1. **Database**: run `supabase/migrations/0001` to `0007`, then `supabase/seed.sql` (Supabase SQL editor or `supabase db push`).
 2. **Squads multisig** (pays from your Devnet wallet):
    ```bash
    node scripts/squads-devnet-setup.mjs --create-key chair.json --members chair.json,signer.json --threshold 1

@@ -28,7 +28,7 @@ export function Landing() {
             <a href="#faq">FAQ</a>
           </nav>
           <span className="sep"></span>
-          <a className="gh" href="https://github.com/kaverimeshram/Klyro">
+          <a className="gh" href="https://github.com/kaverimeshram/Zorq">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               <path d="M8 0a8 8 0 00-2.5 15.6c.4 0 .5-.2.5-.4v-1.5c-2.2.5-2.7-1-2.7-1-.4-.9-.9-1.2-.9-1.2-.7-.5.1-.5.1-.5.8.1 1.2.8 1.2.8.7 1.3 1.9.9 2.3.7.1-.5.3-.9.5-1.1-1.8-.2-3.6-.9-3.6-4 0-.9.3-1.6.8-2.1-.1-.2-.4-1 .1-2.1 0 0 .7-.2 2.2.8a7.4 7.4 0 014 0c1.5-1 2.2-.8 2.2-.8.4 1.1.2 1.9.1 2.1.5.6.8 1.3.8 2.1 0 3.1-1.9 3.8-3.6 4 .3.3.6.8.6 1.5v2.2c0 .2.1.5.6.4A8 8 0 008 0z" />
             </svg>
@@ -122,7 +122,7 @@ export function Landing() {
           <div className="wrap">
             <div className="wrap-head">
               <h2 className="h-display h2 rv">Run your own committee.</h2>
-              <a className="btn btn-pine rv" href="https://github.com/kaverimeshram/Klyro">
+              <a className="btn btn-pine rv" href="https://github.com/kaverimeshram/Zorq">
                 Open on GitHub
               </a>
             </div>
@@ -280,8 +280,8 @@ export function Landing() {
           </div>
           <div>
             <b>Project</b>
-            <a href="https://github.com/kaverimeshram/Klyro">GitHub</a>
-            <a href="https://github.com/kaverimeshram/Klyro#readme">Docs (README)</a>
+            <a href="https://github.com/kaverimeshram/Zorq">GitHub</a>
+            <a href="https://github.com/kaverimeshram/Zorq#readme">Docs (README)</a>
             <a href="#start">Self-host</a>
           </div>
           <div>
