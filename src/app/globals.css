@@ -1,46 +1,186 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-cream: #f5efe6;
+  --color-card: #fdfaf4;
+  --color-sunk: #efe6d8;
+  --color-line: #2e241d1f;
+  --color-line-strong: #2e241d33;
+  --color-sunk-2: #e6dccb;
+  --color-ink: #2e241d;
+  --color-ink-2: #5b5048;
+  --color-ink-3: #83786e;
+  --color-ember: #eb6200;
+  --color-ember-ink: #ab4400;
+  --color-ember-soft: #fff3e0;
+  --color-pine: #24493a;
+  --color-pine-soft: #e8efe9;
+  --color-positive: #2f8a4f;
+  --color-warning: #b86e00;
+  --color-danger: #c8372d;
+  --color-scout: #3fb56b;
+  --color-analyst: #3b6fe0;
+  --color-risk: #e2483d;
+  --color-treasurer: #f2a516;
+
+  --font-sans: var(--font-quicksand), system-ui, sans-serif;
+  --font-display: var(--font-baloo), "Hanken Grotesk", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
 :root {
-  color-scheme: dark;
-  --bg-canvas: #090d16;
-  --bg-surface: #111827;
-  --bg-elevated: #172033;
-  --border-subtle: #243047;
-  --text-primary: #f3f6fc;
-  --text-secondary: #9fb0cc;
-  --accent-emerald: #10b981;
-  --accent-amber: #f59e0b;
-  --accent-rose: #f43f5e;
-  --accent-sky: #38bdf8;
+  color-scheme: light;
+  --shadow-lift: 0 2px 0 #2e241d24, 0 22px 44px -30px #3d291973;
+  --shadow-btn: 0 2px 0 #2e241d24;
+  --dash: 1.5px dashed #2e241d2e;
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 html,
 body {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 500;
   min-block-size: 100dvh;
 }
 
 /* Visible keyboard focus ring across all interactive elements */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent-sky);
+  outline: 2px solid var(--color-ember);
   outline-offset: 2px;
 }
 
-/* Wallet Adapter button overrides to match institutional dark surface */
+@layer components {
+  .k-h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+  .k-h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.375rem;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+  .k-eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+  }
+  .k-card {
+    background: var(--color-card);
+    border: 1px solid #2e241d12;
+    border-radius: 18px;
+    box-shadow: var(--shadow-lift);
+  }
+  .k-surface {
+    background: var(--color-card);
+    box-shadow: var(--shadow-lift);
+  }
+  .k-inset {
+    background: var(--color-sunk);
+    border-radius: 12px;
+  }
+  .k-dashed-top {
+    border-top: var(--dash);
+  }
+  .k-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    border: 1px solid #2e241d1a;
+    background: var(--color-card);
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-ink-2);
+  }
+  .k-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 12px;
+    border: 1px solid #2e241d1f;
+    padding: 0.5rem 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    box-shadow: var(--shadow-btn);
+    transition: transform 0.2s var(--ease-pop), background-color 0.15s;
+  }
+  .k-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+  .k-btn:disabled {
+    opacity: 0.55;
+  }
+  .k-btn-dark {
+    background: var(--color-ink);
+    color: var(--color-card);
+  }
+  .k-btn-soft {
+    background: #e9dfcf;
+    color: var(--color-ink);
+  }
+  .k-link {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--color-ember-ink);
+  }
+  .k-link:hover {
+    text-decoration: underline;
+  }
+  .k-table th[scope="col"] {
+    padding: 0.625rem 1rem 0.625rem 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-ink-3);
+    border-bottom: var(--dash);
+  }
+  .k-table tbody th,
+  .k-table td {
+    padding: 0.625rem 1rem 0.625rem 0;
+    border-bottom: 1px solid #2e241d0f;
+  }
+  .k-bob {
+    animation: k-bob 4s ease-in-out infinite;
+  }
+}
+
+@keyframes k-bob {
+  50% {
+    transform: translateY(-6px) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-bob {
+    animation: none;
+  }
+}
+
+/* Wallet Adapter button overrides to match the Klyro ink button */
 .wallet-adapter-button-trigger {
-  background-color: #164e63 !important;
-  color: #ecfeff !important;
-  border: 1px solid #0891b2 !important;
-  border-radius: 0.5rem !important;
+  background-color: var(--color-ink) !important;
+  color: var(--color-card) !important;
+  border: 1px solid #2e241d1f !important;
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-btn);
+  font-family: var(--font-sans) !important;
   font-size: 0.875rem !important;
-  font-weight: 600 !important;
+  font-weight: 700 !important;
   height: 2.375rem !important;
   padding-inline: 0.875rem !important;
 }
 
 .wallet-adapter-button-trigger:hover {
-  background-color: #0e7490 !important;
+  background-color: #463830 !important;
 }
 
 /* Responsive table wrapper container */

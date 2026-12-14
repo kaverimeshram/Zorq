@@ -375,38 +375,38 @@ export function ProposalDetailClient({
         <div className="min-w-0 flex-1">
           <Link
             href="/committee"
-            className="inline-flex items-center gap-1.5 text-xs text-sky-400 hover:text-sky-300"
+            className="inline-flex items-center gap-1.5 text-xs text-ember-ink hover:text-ember-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Back to Committee Room</span>
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-50">
+            <h1 className="k-h1 text-ink">
               {bundle.proposal.tokenName} ({bundle.proposal.tokenSymbol})
             </h1>
             <StatusBadge value={bundle.proposal.status} />
           </div>
-          <p className="mt-1 break-all font-mono text-xs text-slate-400">
+          <p className="mt-1 break-all font-mono text-xs text-ink-2">
             Proposal {bundle.proposal.id} · Thread {bundle.proposal.threadId}
           </p>
         </div>
 
         <form onSubmit={handleReDeliberate} className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-1.5 text-xs">
-            <span className="text-slate-400">USD</span>
+          <label className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-sunk/60 px-3 py-1.5 text-xs">
+            <span className="text-ink-2">USD</span>
             <input
               type="number"
               min="1"
               step="0.01"
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
-              className="w-20 bg-transparent font-mono text-slate-100 focus:outline-none"
+              className="w-20 bg-transparent font-mono text-ink focus:outline-none"
             />
           </label>
           <button
             type="submit"
             disabled={running}
-            className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-ember/40 bg-ember/15 px-3.5 py-2 text-xs font-semibold text-ember-ink hover:bg-ember/25 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>{running ? "Working..." : "Re-Run Deliberation"}</span>
@@ -417,82 +417,82 @@ export function ProposalDetailClient({
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger"
         >
           {errorMsg}
         </div>
       ) : null}
 
       {actionMsg ? (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+        <div className="rounded-2xl border border-positive/40 bg-positive/10 px-4 py-3 text-xs text-positive">
           {actionMsg}
         </div>
       ) : null}
 
       {/* Summary Metadata Cards */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Proposed Amount</p>
-          <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Proposed Amount</p>
+          <p className="mt-1 font-mono text-lg font-bold text-ink">
             ${bundle.proposal.proposedAmountUsd.toFixed(2)} USD
           </p>
-          <p className="mt-1 font-mono text-[11px] text-slate-400">
+          <p className="mt-1 font-mono text-[11px] text-ink-2">
             Tier: {bundle.proposal.autonomyTier ?? "Unclassified"}
           </p>
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Risk Decision</p>
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Risk Decision</p>
           <div className="mt-1.5 flex items-center gap-2">
             {bundle.riskAssessment ? (
               <>
                 <StatusBadge value={bundle.riskAssessment.decision} />
-                <span className="font-mono text-slate-300">
+                <span className="font-mono text-ink-2">
                   {bundle.riskAssessment.riskScore}/100
                 </span>
               </>
             ) : (
-              <span className="text-slate-400">Not evaluated</span>
+              <span className="text-ink-2">Not evaluated</span>
             )}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400">
+          <p className="mt-1.5 text-[11px] text-ink-2">
             Policy v{bundle.policyVersion.version} (max ${bundle.policyVersion.maxTradeSizeUsd})
           </p>
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Treasurer Prep &amp; Execution</p>
-          <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Treasurer Prep &amp; Execution</p>
+          <p className="mt-1 font-mono text-lg font-bold text-ink">
             {bundle.treasurerProposal
               ? `$${bundle.treasurerProposal.proposedAllocationUsd.toFixed(2)}`
               : "Not Prepared"}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-sky-300">
+          <p className="mt-1 font-mono text-[11px] text-ember-ink">
             {latestTx
               ? `Tx ${latestTx.status} · Sim ${latestTx.simulationStatus ?? "none"}`
               : "Ready for Policy & Governance Gate"}
           </p>
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Governance Quorum</p>
-          <p className="mt-1 font-mono text-lg font-bold text-slate-100">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Governance Quorum</p>
+          <p className="mt-1 font-mono text-lg font-bold text-ink">
             {bundle.approvalRequest
               ? `${bundle.approvalRequest.collectedSigners} / ${bundle.approvalRequest.requiredSigners}`
               : "No Request"}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-slate-400">
+          <p className="mt-1 font-mono text-[11px] text-ink-2">
             {bundle.approvalRequest?.policyDecision ?? "Evaluate deterministic policy"}
           </p>
         </div>
       </section>
 
       {/* Deterministic Policy Engine & Governance/Execution Controls */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5 text-xs">
+      <section className="rounded-2xl border border-line k-surface p-5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-100">
+            <ShieldCheck className="h-4 w-4 text-positive" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold text-ink">
               Governance Authorization &amp; Solana Devnet Execution
             </h2>
           </div>
@@ -502,7 +502,7 @@ export function ProposalDetailClient({
               value={routeId}
               onChange={(e) => setRouteId(e.target.value)}
               aria-label="Execution route"
-              className="rounded-lg border border-slate-700 bg-[#0d1322] px-2.5 py-1.5 font-mono text-[11px] text-slate-200"
+              className="rounded-lg border border-line-strong bg-sunk/60 px-2.5 py-1.5 font-mono text-[11px] text-ink"
             >
               {bundle.policyVersion.approvedRoutes.map((r) => (
                 <option key={r} value={r}>
@@ -515,7 +515,7 @@ export function ProposalDetailClient({
               type="button"
               disabled={running}
               onClick={handleEvaluatePolicy}
-              className="rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-1.5 font-medium text-slate-200 hover:border-sky-500/40"
+              className="rounded-lg border border-line-strong bg-sunk/60 px-3 py-1.5 font-medium text-ink hover:border-ember/40"
             >
               Check Deterministic Policy
             </button>
@@ -523,14 +523,14 @@ export function ProposalDetailClient({
         </div>
 
         {/* Action Buttons Row */}
-        <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
+        <div className="mt-4 space-y-3 border-t border-line pt-4">
           <input
             type="text"
             value={voteComment}
             onChange={(e) => setVoteComment(e.target.value)}
             aria-label="Governance comment or rejection rationale"
             placeholder="Governance rationale recorded with your Ed25519 signature..."
-            className="w-full rounded-lg border border-slate-700 bg-[#0d1322] px-3 py-1.5 text-slate-100 placeholder-slate-500"
+            className="w-full rounded-lg border border-line-strong bg-sunk/60 px-3 py-1.5 text-ink placeholder-ink-3"
           />
           <div className="flex flex-wrap items-center gap-2.5">
             {bundle.proposal.status === "awaiting_approval" ? (
@@ -539,7 +539,7 @@ export function ProposalDetailClient({
                   type="button"
                   disabled={running}
                   onClick={() => handleVote("approve")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-positive/40 bg-positive/15 px-3 py-1.5 font-semibold text-positive hover:bg-positive/25 disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Sign &amp; Approve Vote</span>
@@ -548,7 +548,7 @@ export function ProposalDetailClient({
                   type="button"
                   disabled={running}
                   onClick={() => handleVote("request_research")}
-                  className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                  className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-1.5 font-semibold text-warning hover:bg-warning/25 disabled:opacity-50"
                 >
                   Request More Research
                 </button>
@@ -556,7 +556,7 @@ export function ProposalDetailClient({
                   type="button"
                   disabled={running}
                   onClick={() => handleVote("reject")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/15 px-3 py-1.5 font-semibold text-danger hover:bg-danger/25 disabled:opacity-50"
                 >
                   <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Reject</span>
@@ -571,7 +571,7 @@ export function ProposalDetailClient({
                     type="button"
                     disabled={running}
                     onClick={handlePrepareTx}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3.5 py-1.5 font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-ember/40 bg-ember/15 px-3.5 py-1.5 font-semibold text-ember-ink hover:bg-ember/25 disabled:opacity-50"
                   >
                     <Play className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{latestTx?.status === "failed" ? "Re-Prepare Devnet Tx" : "Prepare Devnet Tx"}</span>
@@ -586,7 +586,7 @@ export function ProposalDetailClient({
                     type="button"
                     disabled={running}
                     onClick={handleSimulateTx}
-                    className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                    className="rounded-lg border border-warning/40 bg-warning/15 px-3.5 py-1.5 font-semibold text-warning hover:bg-warning/25 disabled:opacity-50"
                   >
                     Run Devnet Simulation
                   </button>
@@ -600,7 +600,7 @@ export function ProposalDetailClient({
                     type="button"
                     disabled={running}
                     onClick={handleExecuteTx}
-                    className="rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-4 py-1.5 font-semibold text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-50"
+                    className="rounded-lg border border-positive/50 bg-positive/20 px-4 py-1.5 font-semibold text-positive hover:bg-positive/30 disabled:opacity-50"
                   >
                     Submit Authorized Devnet Tx
                   </button>
@@ -611,7 +611,7 @@ export function ProposalDetailClient({
                     type="button"
                     disabled={running}
                     onClick={handleRejectDirect}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/15 px-3 py-1.5 font-semibold text-danger hover:bg-danger/25 disabled:opacity-50"
                   >
                     <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Cancel / Reject</span>
@@ -625,7 +625,7 @@ export function ProposalDetailClient({
                 href={latestTx.explorerUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-200"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-positive/40 bg-positive/10 px-3 py-1.5 font-mono text-[11px] text-positive"
               >
                 <span>Solana Devnet Explorer</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -636,9 +636,9 @@ export function ProposalDetailClient({
 
         {/* Policy Scorecard */}
         {policyEvaluation ? (
-          <div className="mt-4 rounded-lg border border-slate-800 bg-[#0d1322] p-3">
+          <div className="mt-4 rounded-lg border border-line bg-sunk/60 p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="font-mono font-semibold text-slate-200">
+              <span className="font-mono font-semibold text-ink">
                 Deterministic Rule Evaluation (Policy v{policyEvaluation.policyVersion})
               </span>
               <StatusBadge value={policyEvaluation.decision} />
@@ -649,8 +649,8 @@ export function ProposalDetailClient({
                   key={r.rule}
                   className={`rounded border px-2.5 py-1.5 font-mono text-[11px] ${
                     r.passed
-                      ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-200"
-                      : "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                      ? "border-positive/30 bg-positive/5 text-positive"
+                      : "border-danger/40 bg-danger/10 text-danger"
                   }`}
                 >
                   <span className="font-semibold">{r.rule}</span>: {r.actual} (limit {r.limit})
@@ -663,19 +663,19 @@ export function ProposalDetailClient({
         {/* Recorded Human Votes */}
         {bundle.votes.length > 0 ? (
           <div className="mt-4 space-y-2">
-            <p className="font-semibold text-slate-300">Signed Member Votes ({bundle.votes.length})</p>
+            <p className="font-semibold text-ink-2">Signed Member Votes ({bundle.votes.length})</p>
             <ul className="space-y-1.5">
               {bundle.votes.map((v) => (
                 <li
                   key={v.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0d1322] px-3 py-2 font-mono text-[11px]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-sunk/60 px-3 py-2 font-mono text-[11px]"
                 >
                   <span>
                     {v.displayName ?? v.walletAddress ?? v.memberId} ({v.memberRole ?? "member"})
                   </span>
                   <div className="flex items-center gap-2">
                     <StatusBadge value={v.decision} />
-                    <span className="text-slate-400">{v.comment}</span>
+                    <span className="text-ink-2">{v.comment}</span>
                   </div>
                 </li>
               ))}
@@ -685,32 +685,32 @@ export function ProposalDetailClient({
       </section>
 
       {/* All Agent Reports */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
-        <h2 className="text-sm font-semibold text-slate-100">
+      <section className="rounded-2xl border border-line k-surface p-5">
+        <h2 className="font-display text-lg font-bold text-ink">
           Agent Reports ({bundle.agentReports.length})
         </h2>
         <div className="mt-4 space-y-4">
           {bundle.agentReports.length === 0 ? (
-            <p className="text-xs text-slate-400">No agent reports persisted yet.</p>
+            <p className="text-xs text-ink-2">No agent reports persisted yet.</p>
           ) : (
             bundle.agentReports.map((rep) => (
               <article
                 key={rep.id}
-                className="rounded-lg border border-slate-800 bg-[#0d1322] p-4 text-xs"
+                className="rounded-lg border border-line bg-sunk/60 p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold uppercase text-sky-300">
+                    <span className="font-mono text-xs font-bold uppercase text-ember-ink">
                       {rep.agentType}
                     </span>
                     <StatusBadge value={rep.recommendation} />
                   </div>
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span className="font-mono text-[11px] text-ink-2">
                     {rep.modelId} · conf {(rep.confidence * 100).toFixed(0)}% · citations{" "}
                     {rep.evidenceIds.length}
                   </span>
                 </div>
-                <p className="mt-2 leading-relaxed text-slate-200">{rep.summary}</p>
+                <p className="mt-2 leading-relaxed text-ink">{rep.summary}</p>
               </article>
             ))
           )}
@@ -718,8 +718,8 @@ export function ProposalDetailClient({
       </section>
 
       {/* Persisted Evidence */}
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
-        <h2 className="mb-3 text-sm font-semibold text-slate-100">
+      <section className="rounded-2xl border border-line k-surface p-5">
+        <h2 className="mb-3 font-display text-lg font-bold text-ink">
           Market &amp; Chain Evidence Snapshots
         </h2>
         <EvidenceTable snapshots={bundle.evidenceSnapshots} />
@@ -727,30 +727,30 @@ export function ProposalDetailClient({
 
       {/* Execution & Status Transition Logs */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-5">
-          <h2 className="text-sm font-semibold text-slate-100">Agent Execution Trace</h2>
+        <section className="min-w-0 rounded-2xl border border-line k-surface p-5">
+          <h2 className="font-display text-lg font-bold text-ink">Agent Execution Trace</h2>
           {bundle.agentExecutions.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-400">No agent execution records yet.</p>
+            <p className="mt-3 text-xs text-ink-2">No agent execution records yet.</p>
           ) : (
             <ul className="mt-3 space-y-2 text-xs">
               {bundle.agentExecutions.map((ex) => (
                 <li
                   key={ex.id}
-                  className="rounded-lg border border-slate-800 bg-[#0d1322] px-3 py-2"
+                  className="rounded-lg border border-line bg-sunk/60 px-3 py-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-slate-200">
+                    <span className="font-mono text-ink">
                       #{ex.stepOrder} {ex.agentType} (attempt {ex.attempt} · {ex.modelId})
                     </span>
                     <div className="flex items-center gap-2">
                       <StatusBadge value={ex.status} />
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="font-mono text-[10px] text-ink-3">
                         {ex.completedAt ? ex.completedAt.slice(11, 19) + "Z" : "running"}
                       </span>
                     </div>
                   </div>
                   {ex.errorMessage ? (
-                    <p className="mt-1 break-all font-mono text-[11px] text-rose-300">
+                    <p className="mt-1 break-all font-mono text-[11px] text-danger">
                       Error: {ex.errorMessage}
                     </p>
                   ) : null}
@@ -760,24 +760,24 @@ export function ProposalDetailClient({
           )}
         </section>
 
-        <section className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-5">
-          <h2 className="text-sm font-semibold text-slate-100">Proposal Status History</h2>
+        <section className="min-w-0 rounded-2xl border border-line k-surface p-5">
+          <h2 className="font-display text-lg font-bold text-ink">Proposal Status History</h2>
           {bundle.statusChanges.length === 0 ? (
-            <p className="mt-3 text-xs text-slate-400">No status transitions logged yet.</p>
+            <p className="mt-3 text-xs text-ink-2">No status transitions logged yet.</p>
           ) : (
             <ul className="mt-3 space-y-2 text-xs">
               {bundle.statusChanges.map((sc) => (
                 <li
                   key={sc.id}
-                  className="rounded-lg border border-slate-800 bg-[#0d1322] px-3 py-2"
+                  className="rounded-lg border border-line bg-sunk/60 px-3 py-2"
                 >
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                    <span className="text-slate-200">
+                    <span className="text-ink">
                       {sc.fromStatus ?? "INIT"} → {sc.toStatus}
                     </span>
-                    <span className="text-slate-500">{sc.changedBy}</span>
+                    <span className="text-ink-3">{sc.changedBy}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-400">{sc.reason}</p>
+                  <p className="mt-1 text-[11px] text-ink-2">{sc.reason}</p>
                 </li>
               ))}
             </ul>

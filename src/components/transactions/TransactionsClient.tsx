@@ -45,10 +45,10 @@ export function TransactionsClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-50">
+          <h1 className="k-h1 text-ink">
             Devnet Execution &amp; Transactions
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-ink-2">
             Prepared payloads, Devnet simulation telemetry, Squads PDA references, and confirmed
             transaction signatures. Mainnet execution is disabled.
           </p>
@@ -58,7 +58,7 @@ export function TransactionsClient({
           type="button"
           onClick={refresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#111827] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-sky-500/40 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg border border-line-strong k-surface px-3.5 py-2 text-xs font-medium text-ink hover:border-ember/40 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           <span>Refresh Log</span>
@@ -68,32 +68,32 @@ export function TransactionsClient({
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          className="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger"
         >
           {errorMsg}
         </div>
       ) : null}
 
       <section className="grid gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Total Transactions</p>
-          <p className="mt-1 font-mono text-xl font-bold text-slate-100">{transactions.length}</p>
+        <div className="rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Total Transactions</p>
+          <p className="mt-1 font-mono text-xl font-bold text-ink">{transactions.length}</p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Prepared / Pending</p>
-          <p className="mt-1 font-mono text-xl font-bold text-amber-300">
+        <div className="rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Prepared / Pending</p>
+          <p className="mt-1 font-mono text-xl font-bold text-warning">
             {countByStatus("prepared") + countByStatus("pending_signatures")}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Confirmed on Devnet</p>
-          <p className="mt-1 font-mono text-xl font-bold text-emerald-300">
+        <div className="rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Confirmed on Devnet</p>
+          <p className="mt-1 font-mono text-xl font-bold text-positive">
             {countByStatus("confirmed")}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111827] p-4 text-xs">
-          <p className="text-slate-400">Failed</p>
-          <p className="mt-1 font-mono text-xl font-bold text-rose-300">
+        <div className="rounded-2xl border border-line k-surface p-4 text-xs">
+          <p className="text-ink-2">Failed</p>
+          <p className="mt-1 font-mono text-xl font-bold text-danger">
             {countByStatus("failed")}
           </p>
         </div>
@@ -107,8 +107,8 @@ export function TransactionsClient({
             onClick={() => setStatusFilter(st)}
             className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] uppercase ${
               statusFilter === st
-                ? "border-sky-500/50 bg-sky-500/15 text-sky-200"
-                : "border-slate-800 bg-[#111827] text-slate-400 hover:text-slate-200"
+                ? "border-ember/50 bg-ember/15 text-ember-ink"
+                : "border-line k-surface text-ink-2 hover:text-ink"
             }`}
           >
             {st}
@@ -117,7 +117,7 @@ export function TransactionsClient({
       </div>
 
       {filtered.length === 0 ? (
-        <section className="rounded-xl border border-slate-800 bg-[#111827] p-8 text-center text-xs text-slate-400">
+        <section className="rounded-2xl border border-line k-surface p-8 text-center text-xs text-ink-2">
           No Devnet transactions match filter &ldquo;{statusFilter}&rdquo;. Approve a proposal in
           Governance and prepare/simulate its transaction on the Proposal Detail page.
         </section>
@@ -126,14 +126,14 @@ export function TransactionsClient({
           {filtered.map((tx) => (
             <article
               key={tx.id}
-              className="rounded-xl border border-slate-800 bg-[#111827] p-5 text-xs"
+              className="rounded-2xl border border-line k-surface p-5 text-xs"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/proposals/${tx.proposalId}`}
-                      className="font-mono text-sm font-semibold text-sky-300 hover:underline"
+                      className="font-mono text-sm font-semibold text-ember-ink hover:underline"
                     >
                       Proposal {tx.proposalId.slice(0, 8)}
                     </Link>
@@ -143,7 +143,7 @@ export function TransactionsClient({
                       <StatusBadge value={tx.simulationStatus} label={`SIM: ${tx.simulationStatus}`} />
                     ) : null}
                   </div>
-                  <p className="mt-1 font-mono text-[11px] text-slate-400">
+                  <p className="mt-1 font-mono text-[11px] text-ink-2">
                     Route {tx.routeId} · Amount ${tx.amountUsd.toFixed(2)} USD · Slippage{" "}
                     {tx.expectedSlippageBps ?? "N/A"} bps · Created{" "}
                     {tx.createdAt.replace("T", " ").slice(0, 19)}Z
@@ -155,7 +155,7 @@ export function TransactionsClient({
                     href={tx.explorerUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-200 hover:bg-emerald-500/20"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-positive/40 bg-positive/10 px-3 py-1.5 font-mono text-[11px] text-positive hover:bg-positive/20"
                   >
                     <span>Solana Explorer</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -163,28 +163,28 @@ export function TransactionsClient({
                 ) : null}
               </div>
 
-              <dl className="mt-3 grid gap-2 rounded-lg border border-slate-800 bg-[#0d1322] p-3 font-mono text-[11px] sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="mt-3 grid gap-2 rounded-lg border border-line bg-sunk/60 p-3 font-mono text-[11px] sm:grid-cols-2 lg:grid-cols-4">
                 <div className="min-w-0">
-                  <dt className="text-slate-500">Transaction Signature</dt>
-                  <dd className="truncate text-slate-200">
+                  <dt className="text-ink-3">Transaction Signature</dt>
+                  <dd className="truncate text-ink">
                     {tx.transactionSignature ?? "Not submitted yet"}
                   </dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-slate-500">Squads Proposal PDA</dt>
-                  <dd className="truncate text-slate-200">
+                  <dt className="text-ink-3">Squads Proposal PDA</dt>
+                  <dd className="truncate text-ink">
                     {tx.squadsProposalPda ?? "N/A (restricted_auto)"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Quote Price Ref</dt>
-                  <dd className="text-slate-200">
+                  <dt className="text-ink-3">Quote Price Ref</dt>
+                  <dd className="text-ink">
                     {tx.quotePriceUsd ? `$${tx.quotePriceUsd}` : "Unavailable"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Compute Units</dt>
-                  <dd className="text-slate-200">
+                  <dt className="text-ink-3">Compute Units</dt>
+                  <dd className="text-ink">
                     {tx.simulationUnitsConsumed !== null && tx.simulationUnitsConsumed !== undefined
                       ? `${tx.simulationUnitsConsumed} CU`
                       : "Not simulated"}
@@ -193,8 +193,8 @@ export function TransactionsClient({
               </dl>
 
               {tx.simulationLogs && tx.simulationLogs.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-slate-800 bg-black/40 p-3 font-mono text-[11px] text-slate-300">
-                  <div className="mb-1 flex items-center gap-1.5 text-slate-400">
+                <div className="mt-3 rounded-lg border border-line bg-sunk p-3 font-mono text-[11px] text-ink-2">
+                  <div className="mb-1 flex items-center gap-1.5 text-ink-2">
                     <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Simulation Program Logs</span>
                   </div>
@@ -205,7 +205,7 @@ export function TransactionsClient({
               ) : null}
 
               {tx.errorMessage || tx.simulationError ? (
-                <p className="mt-2 font-mono text-[11px] text-rose-300">
+                <p className="mt-2 font-mono text-[11px] text-danger">
                   Error: {tx.errorMessage ?? tx.simulationError}
                 </p>
               ) : null}

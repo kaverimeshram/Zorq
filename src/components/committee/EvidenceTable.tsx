@@ -28,7 +28,7 @@ export function EvidenceTable({
     <div tabIndex={0} role="region" aria-label="Persisted Evidence Snapshots" className="table-scroll-region">
       <table className="w-full border-collapse text-left text-xs">
         <thead>
-          <tr className="border-b border-slate-800 text-slate-400">
+          <tr className="border-b border-line text-ink-2">
             <th scope="col" className="py-2 pr-4 font-medium">Agent</th>
             <th scope="col" className="py-2 pr-4 font-medium">Metric</th>
             <th scope="col" className="py-2 pr-4 font-medium">Value</th>
@@ -40,28 +40,28 @@ export function EvidenceTable({
         <tbody>
           {snapshots.length === 0 ? (
             <tr>
-              <td colSpan={6} className="py-6 text-center text-slate-400">
+              <td colSpan={6} className="py-6 text-center text-ink-2">
                 {emptyMessage}
               </td>
             </tr>
           ) : (
             snapshots.map((snap) => (
-              <tr key={snap.id} className="border-b border-slate-800/60 text-slate-200">
-                <td className="py-2 pr-4 font-mono uppercase text-slate-300">{snap.agentType}</td>
-                <th scope="row" className="py-2 pr-4 font-mono font-normal text-slate-100">
+              <tr key={snap.id} className="border-b border-line text-ink">
+                <td className="py-2 pr-4 font-mono uppercase text-ink-2">{snap.agentType}</td>
+                <th scope="row" className="py-2 pr-4 font-mono font-normal text-ink">
                   <div>{snap.metricName}</div>
-                  <div className="text-[10px] text-slate-500">{snap.id.slice(0, 8)}</div>
+                  <div className="text-[10px] text-ink-3">{snap.id.slice(0, 8)}</div>
                 </th>
-                <td className="py-2 pr-4 font-mono font-semibold text-slate-100">
+                <td className="py-2 pr-4 font-mono font-semibold text-ink">
                   {formatMetricValue(snap)}
                 </td>
                 <td className="py-2 pr-4">
                   <StatusBadge value={snap.dataStatus} />
                 </td>
-                <td className="py-2 pr-4 font-mono text-[11px] text-slate-300">
-                  <span className="text-slate-400">{snap.source}:</span> {snap.endpointRef}
+                <td className="py-2 pr-4 font-mono text-[11px] text-ink-2">
+                  <span className="text-ink-2">{snap.source}:</span> {snap.endpointRef}
                 </td>
-                <td className="py-2 font-mono text-[11px] text-slate-400">
+                <td className="py-2 font-mono text-[11px] text-ink-2">
                   {new Date(snap.observedAt).toISOString().replace("T", " ").slice(0, 19)}Z
                 </td>
               </tr>
