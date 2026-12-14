@@ -31,10 +31,16 @@ describe("Devnet environment validation", () => {
     ).toThrow(/Mainnet RPC URLs are forbidden/);
   });
 
-  it("rejects invalid Solana base58 addresses", () => {
+  it("rejects invalid Solana base58 addresses and malformed Supabase URLs", () => {
     expect(() =>
       parsePublicEnv({
         NEXT_PUBLIC_TREASURY_VAULT_ADDRESS: "not-a-valid-solana-pubkey",
+      })
+    ).toThrow();
+
+    expect(() =>
+      parsePublicEnv({
+        NEXT_PUBLIC_SUPABASE_URL: "not-a-url",
       })
     ).toThrow();
   });

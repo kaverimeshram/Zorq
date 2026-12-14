@@ -104,15 +104,29 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
         </div>
       ) : null}
 
-      {overview.dataSource === "unconfigured_preview" ? (
+      {overview.dataSource !== "supabase" ? (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
           <div>
-            <p className="font-semibold">Supabase Not Configured (Bootstrap Policy Preview)</p>
+            <p className="font-semibold">
+              {overview.dataSource === "unseeded_db"
+                ? "Supabase Connected, Committee Not Seeded (Bootstrap Preview)"
+                : "Supabase Not Configured (Bootstrap Policy Preview)"}
+            </p>
             <p className="mt-0.5 text-amber-200/80">
-              Set <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-              <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> in <code className="font-mono">.env.local</code>{" "}
-              and run <code className="font-mono">supabase/migrations/0001_init.sql</code> to persist committee state.
+              {overview.dataSource === "unseeded_db" ? (
+                <>
+                  Run <code className="font-mono">supabase/seed.sql</code> to populate the Devnet Alpha Committee,
+                  Human Chair, Second Signer, and Policy v1.
+                </>
+              ) : (
+                <>
+                  Set <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                  <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> in{" "}
+                  <code className="font-mono">.env.local</code> and run{" "}
+                  <code className="font-mono">supabase/migrations/0001_init.sql</code> to persist committee state.
+                </>
+              )}{" "}
               Solana Devnet RPC inspection remains live when vault addresses are configured.
             </p>
           </div>
@@ -242,6 +256,60 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
           </ul>
         </section>
       </div>
+
+      {/* Recent Proposals Table */}
+      <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-100">Recent Proposals</h2>
+          <Link href="/opportunities" className="text-xs font-medium text-sky-400 hover:text-sky-300">
+            View opportunities →
+          </Link>
+        </div>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="recent-proposals-caption"
+          className="table-scroll-region mt-3"
+        >
+          <table className="w-full border-collapse text-left text-xs">
+            <caption id="recent-proposals-caption" className="sr-only">
+              Recent investment committee proposals
+            </caption>
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400">
+                <th scope="col" className="py-2.5 pr-4 font-medium">Token</th>
+                <th scope="col" className="py-2.5 pr-4 font-medium">Amount (USD)</th>
+                <th scope="col" className="py-2.5 pr-4 font-medium">Autonomy Tier</th>
+                <th scope="col" className="py-2.5 pr-4 font-medium">Discovery Score</th>
+                <th scope="col" className="py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overview.recentProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                    No proposals created yet. Scout discovery and Analyst vs. Risk deliberation launch in Milestone 2.
+                  </td>
+                </tr>
+              ) : (
+                overview.recentProposals.map((proposal) => (
+                  <tr key={proposal.id} className="border-b border-slate-800/60 text-slate-200">
+                    <th scope="row" className="py-2.5 pr-4 font-semibold">
+                      <Link href={`/proposals/${proposal.id}`} className="text-sky-400 hover:underline">
+                        {proposal.tokenSymbol} ({proposal.tokenName})
+                      </Link>
+                    </th>
+                    <td className="py-2.5 pr-4">${proposal.proposedAmountUsd.toFixed(2)}</td>
+                    <td className="py-2.5 pr-4">{proposal.autonomyTier ?? "Unclassified"}</td>
+                    <td className="py-2.5 pr-4">{proposal.discoveryScore.toFixed(0)} / 100</td>
+                    <td className="py-2.5">{proposal.status}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Recent Transactions Table */}
       <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">

@@ -74,6 +74,46 @@ describe("Solana Devnet vault inspection", () => {
     expect(snapshot.restrictedExecutionAccount.enabled).toBe(false);
   });
 
+  it("aggregates multiple SPL token accounts for the same mint", async () => {
+    const fakeConnection = {
+      getBalance: async () => 1 * LAMPORTS_PER_SOL,
+      getParsedTokenAccountsByOwner: async () => ({
+        context: { slot: 1 },
+        value: [
+          {
+            account: {
+              data: {
+                parsed: {
+                  info: {
+                    mint: STABLECOIN_MINT,
+                    tokenAmount: { uiAmount: 40, decimals: 6 },
+                  },
+                },
+              },
+            },
+          },
+          {
+            account: {
+              data: {
+                parsed: {
+                  info: {
+                    mint: STABLECOIN_MINT,
+                    tokenAmount: { uiAmount: 60, decimals: 6 },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      }),
+    } as unknown as Connection;
+
+    const result = await inspectDevnetVault(fakeConnection, "Main", VALID_VAULT, [], STABLECOIN_MINT);
+    expect(result.tokens).toHaveLength(1);
+    expect(result.tokens[0]?.amount).toBe(100);
+    expect(result.tokens[0]?.usdValue).toBe(100);
+  });
+
   it("handles RPC errors without throwing or faking balances", async () => {
     const failingConnection = {
       getBalance: async () => {

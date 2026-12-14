@@ -9,7 +9,9 @@ import type {
   TreasuryPolicy,
 } from "@/types/domain";
 
-function buildUnconfiguredPreviewOverview(): CommitteeOverview {
+function buildFallbackOverview(
+  dataSource: "unconfigured_preview" | "unseeded_db"
+): CommitteeOverview {
   const env = parseServerEnv();
   const now = new Date().toISOString();
 
@@ -56,7 +58,7 @@ function buildUnconfiguredPreviewOverview(): CommitteeOverview {
   };
 
   return {
-    dataSource: "unconfigured_preview",
+    dataSource,
     committee,
     members: [],
     activePolicy,
@@ -137,7 +139,7 @@ interface TransactionRow {
 export async function getCommitteeOverview(): Promise<CommitteeOverview> {
   const { configured, client } = getSupabaseServerClient();
   if (!configured || !client) {
-    return buildUnconfiguredPreviewOverview();
+    return buildFallbackOverview("unconfigured_preview");
   }
 
   const { data: committeeData, error: committeeErr } = await client
@@ -151,10 +153,21 @@ export async function getCommitteeOverview(): Promise<CommitteeOverview> {
     throw new Error(`Supabase committee query failed: ${committeeErr.message}`);
   }
   if (!committeeData) {
-    return buildUnconfiguredPreviewOverview();
+    return buildFallbackOverview("unseeded_db");
   }
 
-  const [membersRes, policyRes, proposalsRes, transactionsRes] = await Promise.all([
+  const utcDayStart = new Date();
+  utcDayStart.setUTCHours(0, 0, 0, 0);
+
+  const [
+    membersRes,
+    policyRes,
+    proposalsRes,
+    transactionsRes,
+    activeCountRes,
+    pendingCountRes,
+    todaySpendRes,
+  ] = await Promise.all([
     client
       .from("members")
       .select("*")
@@ -181,14 +194,34 @@ export async function getCommitteeOverview(): Promise<CommitteeOverview> {
       .order("created_at", { ascending: false })
       .limit(10)
       .returns<TransactionRow[]>(),
+    client
+      .from("proposals")
+      .select("id", { count: "exact", head: true })
+      .eq("committee_id", committeeData.id)
+      .not("status", "in", '("executed","rejected","blocked_by_risk","failed")'),
+    client
+      .from("proposals")
+      .select("id", { count: "exact", head: true })
+      .eq("committee_id", committeeData.id)
+      .eq("status", "awaiting_approval"),
+    client
+      .from("transactions")
+      .select("amount_usd")
+      .eq("committee_id", committeeData.id)
+      .in("status", ["pending_signatures", "submitted", "confirmed"])
+      .gte("created_at", utcDayStart.toISOString())
+      .returns<{ amount_usd: number | string }[]>(),
   ]);
 
   if (membersRes.error) throw new Error(`Supabase members query failed: ${membersRes.error.message}`);
   if (policyRes.error) throw new Error(`Supabase policy query failed: ${policyRes.error.message}`);
   if (proposalsRes.error) throw new Error(`Supabase proposals query failed: ${proposalsRes.error.message}`);
   if (transactionsRes.error) throw new Error(`Supabase transactions query failed: ${transactionsRes.error.message}`);
+  if (activeCountRes.error) throw new Error(`Supabase active proposals count failed: ${activeCountRes.error.message}`);
+  if (pendingCountRes.error) throw new Error(`Supabase pending approvals count failed: ${pendingCountRes.error.message}`);
+  if (todaySpendRes.error) throw new Error(`Supabase daily spend query failed: ${todaySpendRes.error.message}`);
 
-  const preview = buildUnconfiguredPreviewOverview();
+  const preview = buildFallbackOverview("unseeded_db");
   const policyRow = policyRes.data;
 
   const activePolicy: TreasuryPolicy = policyRow
@@ -236,16 +269,10 @@ export async function getCommitteeOverview(): Promise<CommitteeOverview> {
     createdAt: tx.created_at,
   }));
 
-  const utcDayStart = new Date();
-  utcDayStart.setUTCHours(0, 0, 0, 0);
-
-  const executedTodayUsd = recentTransactions
-    .filter(
-      (tx) =>
-        (tx.status === "pending_signatures" || tx.status === "submitted" || tx.status === "confirmed") &&
-        new Date(tx.createdAt) >= utcDayStart
-    )
-    .reduce((sum, tx) => sum + tx.amountUsd, 0);
+  const executedTodayUsd = (todaySpendRes.data ?? []).reduce(
+    (sum, row) => sum + Number(row.amount_usd),
+    0
+  );
 
   return {
     dataSource: "supabase",
@@ -270,10 +297,8 @@ export async function getCommitteeOverview(): Promise<CommitteeOverview> {
     })),
     activePolicy,
     stats: {
-      activeProposals: recentProposals.filter(
-        (p) => p.status !== "executed" && p.status !== "rejected" && p.status !== "blocked_by_risk" && p.status !== "failed"
-      ).length,
-      pendingApprovals: recentProposals.filter((p) => p.status === "awaiting_approval").length,
+      activeProposals: activeCountRes.count ?? 0,
+      pendingApprovals: pendingCountRes.count ?? 0,
       executedTodayUsd,
     },
     recentProposals,

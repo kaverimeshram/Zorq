@@ -117,7 +117,7 @@ export interface TreasurySnapshot {
 }
 
 export interface CommitteeOverview {
-  dataSource: "supabase" | "unconfigured_preview";
+  dataSource: "supabase" | "unseeded_db" | "unconfigured_preview";
   committee: Committee;
   members: Member[];
   activePolicy: TreasuryPolicy;

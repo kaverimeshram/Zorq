@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 function VaultCard({ vault, subtitle }: { vault: VaultSnapshot; subtitle: string }) {
   return (
-    <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+    <section className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-slate-100">{vault.label}</h2>

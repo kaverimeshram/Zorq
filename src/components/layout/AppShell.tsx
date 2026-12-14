@@ -42,20 +42,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0d1322]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href="/"
-              className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-slate-100"
+              className="flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight text-slate-100"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span>AI Investment Committee</span>
+              <span className="truncate">AI Investment Committee</span>
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
-              Solana Devnet Only
+              <span className="hidden sm:inline">Solana Devnet Only</span>
+              <span className="sm:hidden">Devnet</span>
             </span>
           </div>
 
@@ -82,8 +83,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <div className="min-w-[140px] flex justify-end">
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex justify-end">
               {mounted ? (
                 <WalletMultiButton />
               ) : (

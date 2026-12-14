@@ -6,30 +6,50 @@ import type { HealthStatus } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<NextResponse<HealthStatus>> {
-  const env = parseServerEnv();
-  const { configured, client } = getSupabaseServerClient();
-
-  let dbStatus: HealthStatus["db"] = "unconfigured";
-  if (configured && client) {
-    const { error } = await client.from("committees").select("id").limit(1);
-    dbStatus = error ? "error" : "ok";
+function sanitizeRpcOrigin(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return "invalid-rpc-url";
   }
+}
 
-  const rpcHealth = await checkSolanaRpcHealth(createDevnetConnection(env.solanaRpcUrl));
+export async function GET(): Promise<NextResponse<HealthStatus | { error: { code: string; message: string } }>> {
+  try {
+    const env = parseServerEnv();
+    const { configured, client } = getSupabaseServerClient();
 
-  const payload: HealthStatus = {
-    ok: rpcHealth.ok && dbStatus !== "error",
-    network: "devnet",
-    milestone: 1,
-    db: dbStatus,
-    solanaRpc: rpcHealth.ok ? "ok" : "error",
-    details: {
-      rpcEndpoint: env.solanaRpcUrl,
-      supabaseConfigured: configured,
-    },
-    checkedAt: new Date().toISOString(),
-  };
+    let dbStatus: HealthStatus["db"] = "unconfigured";
+    if (configured && client) {
+      const { error } = await client.from("committees").select("id").limit(1);
+      dbStatus = error ? "error" : "ok";
+    }
 
-  return NextResponse.json(payload, { status: payload.ok ? 200 : 503 });
+    const rpcHealth = await checkSolanaRpcHealth(createDevnetConnection(env.solanaRpcUrl));
+
+    const payload: HealthStatus = {
+      ok: rpcHealth.ok && dbStatus !== "error",
+      network: "devnet",
+      milestone: 1,
+      db: dbStatus,
+      solanaRpc: rpcHealth.ok ? "ok" : "error",
+      details: {
+        rpcEndpoint: sanitizeRpcOrigin(env.solanaRpcUrl),
+        supabaseConfigured: configured,
+      },
+      checkedAt: new Date().toISOString(),
+    };
+
+    return NextResponse.json(payload, { status: payload.ok ? 200 : 503 });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "ERR_HEALTH_CHECK",
+          message: error instanceof Error ? error.message : "Health check failed",
+        },
+      },
+      { status: 500 }
+    );
+  }
 }

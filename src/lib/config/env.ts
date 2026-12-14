@@ -51,7 +51,19 @@ const PublicEnvShape = {
     .string()
     .trim()
     .optional()
-    .transform((v) => (v && v.length > 0 ? v : null)),
+    .transform((v) => (v && v.length > 0 ? v : null))
+    .refine(
+      (v) => {
+        if (!v) return true;
+        try {
+          const parsed = new URL(v);
+          return parsed.protocol === "http:" || parsed.protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "NEXT_PUBLIC_SUPABASE_URL must be a valid HTTP(S) URL" }
+    ),
 };
 
 const PublicEnvSchema = z.object(PublicEnvShape);

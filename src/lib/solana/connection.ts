@@ -68,7 +68,8 @@ export async function inspectDevnetVault(
       symbolByMint.set(stablecoinMint, "tUSDC");
     }
 
-    const tokens: TokenBalance[] = tokenAccounts.value.map((account) => {
+    const byMint = new Map<string, TokenBalance>();
+    for (const account of tokenAccounts.value) {
       const parsed = account.account.data.parsed as {
         info?: {
           mint?: string;
@@ -80,16 +81,25 @@ export async function inspectDevnetVault(
       const decimals = parsed.info?.tokenAmount?.decimals ?? 0;
       const isTestStablecoin = mint === stablecoinMint;
 
-      return {
-        mint,
-        symbol: symbolByMint.get(mint) ?? `${mint.slice(0, 4)}...${mint.slice(-4)}`,
-        amount,
-        decimals,
-        // Only stablecoin peg is known 1:1 without CoinGecko feed (CoinGecko integration lands in Milestone 2)
-        usdValue: isTestStablecoin ? amount : null,
-        priceStatus: isTestStablecoin ? "available" : "unavailable",
-      };
-    });
+      const existing = byMint.get(mint);
+      if (existing) {
+        const nextAmount = existing.amount + amount;
+        existing.amount = nextAmount;
+        existing.usdValue = isTestStablecoin ? nextAmount : null;
+      } else {
+        byMint.set(mint, {
+          mint,
+          symbol: symbolByMint.get(mint) ?? `${mint.slice(0, 4)}...${mint.slice(-4)}`,
+          amount,
+          decimals,
+          // Only stablecoin peg is known 1:1 without CoinGecko feed (CoinGecko integration lands in Milestone 2)
+          usdValue: isTestStablecoin ? amount : null,
+          priceStatus: isTestStablecoin ? "available" : "unavailable",
+        });
+      }
+    }
+
+    const tokens: TokenBalance[] = Array.from(byMint.values());
 
     const stablecoinUsd = tokens
       .filter((t) => t.mint === stablecoinMint && t.usdValue !== null)
