@@ -407,7 +407,7 @@ export async function buildSquadsVaultTransferTransaction(params: {
     member,
     innerInstructions: [transferIx],
     recentBlockhash: blockhash,
-    memo: `klyro:${params.proposalId}`,
+    memo: `zorq:${params.proposalId}`,
     phase: params.phase,
   });
 
@@ -418,7 +418,7 @@ export async function buildSquadsVaultTransferTransaction(params: {
       programId: MEMO_PROGRAM_ID,
       keys: [{ pubkey: member, isSigner: true, isWritable: false }],
       data: Buffer.from(
-        JSON.stringify({ app: "klyro", proposalId: params.proposalId, quoteHash: params.quoteHash.slice(0, 16) }),
+        JSON.stringify({ app: "zorq", proposalId: params.proposalId, quoteHash: params.quoteHash.slice(0, 16) }),
         "utf8"
       ),
     })
@@ -461,7 +461,7 @@ export async function buildSquadsApproveAndExecuteTransaction(params: {
       keys: [{ pubkey: member, isSigner: true, isWritable: false }],
       data: Buffer.from(
         JSON.stringify({
-          app: "klyro",
+          app: "zorq",
           step: "second_approval",
           proposalId: params.proposalId,
           quoteHash: params.quoteHash.slice(0, 16),
@@ -539,7 +539,7 @@ export async function buildSquadsSpendingLimitTransferTransaction(params: {
     amount: Number(params.amountRaw),
     decimals: params.stablecoinDecimals,
     destination,
-    memo: `klyro:${params.proposalId}`,
+    memo: `zorq:${params.proposalId}`,
   });
   const tx = new Transaction({ recentBlockhash: blockhash, feePayer: executor });
   tx.add(
@@ -549,7 +549,7 @@ export async function buildSquadsSpendingLimitTransferTransaction(params: {
       keys: [{ pubkey: executor, isSigner: true, isWritable: false }],
       data: Buffer.from(
         JSON.stringify({
-          app: "klyro",
+          app: "zorq",
           mode: params.memoMode ?? "agent_mandate",
           proposalId: params.proposalId,
           quoteHash: params.quoteHash.slice(0, 16),

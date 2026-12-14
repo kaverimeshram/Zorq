@@ -9,7 +9,7 @@ import { buildSandboxVoteMessage, type SandboxDecision } from "@/lib/sandbox/mes
 import { OFF_LIST, OUTCOME, type PlaygroundToken } from "@/components/try/RulesPlayground";
 import type { PolicyEvaluationResult } from "@/types/domain";
 
-const STORAGE_KEY = "klyro-judge-demo-wallet";
+const STORAGE_KEY = "zorq-judge-demo-wallet";
 
 interface VoteResult {
   evaluation: PolicyEvaluationResult;
@@ -85,7 +85,7 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
     <section className="rounded-2xl border border-line k-surface p-5">
       <h2 className="font-display text-lg font-bold text-ink">3. Be the Chair: sign a vote with a demo wallet</h2>
       <p className="mt-1 text-xs text-ink-2">
-        Get a throwaway wallet that lives only in this browser tab. Sign a vote on a trade: Klyro checks your signature,
+        Get a throwaway wallet that lives only in this browser tab. Sign a vote on a trade: Zorq checks your signature,
         runs the real rules, writes your signed vote to Solana Devnet, then asks the real Squads treasury whether your
         wallet could move its money.
       </p>
@@ -158,7 +158,7 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
           <li className="rounded-xl border border-line bg-sunk/50 p-3">
             <span className="font-semibold text-ink">Your signature checked out.</span>{" "}
             <span className="text-ink-2">
-              Klyro verified that your wallet signed &quot;{result.decision} ${amount} {result.data.symbol}&quot;.
+              Zorq verified that your wallet signed &quot;{result.decision} ${amount} {result.data.symbol}&quot;.
             </span>
           </li>
           <li className={`rounded-xl border p-3 ${outcome.style}`}>

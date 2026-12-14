@@ -1,6 +1,6 @@
-# Klyro
+# Zorq
 
-**A governed AI treasury committee for Solana.** Four AI agents research, challenge and size treasury trades using live CoinGecko market and on-chain data. Humans approve, deterministic policy gates every trade, and approved trades execute as real Squads v4 vault transactions on Solana Devnet.
+**An AI trading agent for Solana treasuries, on a leash Solana enforces.** Four AI agents research, challenge and size treasury trades using live CoinGecko market and on-chain data. Humans approve, deterministic policy gates every trade, and approved trades execute as real Squads v4 vault transactions on Solana Devnet.
 
 Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** track.
 
@@ -8,7 +8,7 @@ Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** tr
 
 ### What a judge can check in 60 seconds
 1. Open [/try](https://klyro-sable-five.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
-2. On the same page, pick a token and slide the trade size: Klyro runs its real policy rules against the live treasury and tells you whether the agent may do it alone, the Chair must sign, both signers must sign, or it is blocked.
+2. On the same page, pick a token and slide the trade size: Zorq runs its real policy rules against the live treasury and tells you whether the agent may do it alone, the Chair must sign, both signers must sign, or it is blocked.
 3. Still on /try, click **Create my demo wallet** and sign a vote. The key never leaves your browser. Solana verifies your signature on Devnet (Ed25519 program) and records the vote, then the real Squads treasury is asked to accept a proposal from your wallet and refuses it (`NotAMember`). Only the committee's own signers can move funds.
 4. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
 5. Open [Transactions](https://klyro-sable-five.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
@@ -26,7 +26,7 @@ Autopilot (`/api/agents/autopilot`) runs daily on Vercel Cron, or a Chair/Signer
 
 DAOs and small crypto teams keep treasuries in multisigs, but every trade decision is a Discord thread: someone shills a token, nobody checks liquidity or holder concentration, and signers approve what they don't understand. Pure "AI trading bots" are worse: nobody can audit why they bought, and they hold keys.
 
-Klyro sits in between. Agents do the research work and leave a cited paper trail. They can never sign or move funds. Humans and the Squads multisig keep custody.
+Zorq sits in between. Agents do the research work and leave a cited paper trail. They can never sign or move funds. Humans and the Squads multisig keep custody.
 
 ## Proof on Devnet
 

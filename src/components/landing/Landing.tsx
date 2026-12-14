@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { KlyroMark } from "@/components/brand/AgentAvatar";
+import { ZorqMark } from "@/components/brand/AgentAvatar";
 import { DEFAULT_POLICY_LIMITS as LIMITS } from "@/lib/policy/defaults";
 import { Icon, Symbols } from "./Icons";
 import { INTEGRATIONS } from "./examples";
@@ -16,9 +16,9 @@ export function Landing() {
         <div className="bar">
           <a className="logo" href="#top">
             <span className="m">
-              <KlyroMark />
+              <ZorqMark />
             </span>
-            klyro
+            zorq
           </a>
           <nav className="nav" aria-label="Main">
             <a href="#committee">Committee</a>
@@ -49,19 +49,19 @@ export function Landing() {
                 AI
               </span>{" "}
               <span className="m bob" style={{ animationDelay: ".16s" }}>
-                <KlyroMark animated />
+                <ZorqMark animated />
               </span>{" "}
               <span className="w settle" style={{ animationDelay: ".2s" }}>
-                investment
+                trading
               </span>
               <br />
               <span className="w settle" style={{ animationDelay: ".28s" }}>
-                committee
+                agent, on a leash
               </span>
             </h1>
             <p className="lead settle" style={{ animationDelay: ".35s" }}>
-              A treasury agent for Solana teams. AI agents research tokens with live CoinGecko data and argue
-              for and against each trade. Fixed rules and your signers decide what the Squads vault does.
+              Zorq trades your Solana team&apos;s treasury. Its AI agents research every token with live CoinGecko
+              data, but they can only spend inside limits you set, and Solana itself enforces them.
             </p>
             <div className="acts settle" style={{ animationDelay: ".45s" }}>
               <a className="btn btn-soft" href="/try">
@@ -71,6 +71,24 @@ export function Landing() {
                 How it works
               </a>
             </div>
+
+            <ol className="steps3 settle" style={{ animationDelay: ".55s" }} aria-label="How Zorq works">
+              <li>
+                <b>1. Agents research</b>
+                <span>Scout finds a token, Analyst makes the case, Risk tries to kill it.</span>
+              </li>
+              <li>
+                <b>2. Rules decide</b>
+                <span>
+                  Up to ${LIMITS.smallAutoLimitUsd} the agent trades alone. Up to ${LIMITS.mediumChairLimitUsd} the
+                  Chair signs. Above that, both signers.
+                </span>
+              </li>
+              <li>
+                <b>3. Solana enforces</b>
+                <span>The Squads multisig refuses anything past the limits, even from a hacked agent.</span>
+              </li>
+            </ol>
 
             <CommitteeDemo />
           </div>
@@ -85,7 +103,7 @@ export function Landing() {
         <section className="sec" style={{ paddingTop: "20px" }}>
           <div className="wrap center">
             <h2 className="h-display rv" style={{ fontSize: "clamp(26px,3vw,36px)" }}>
-              Inside the Klyro stack.
+              Inside the Zorq stack.
             </h2>
             <div className="ints">
               {INTEGRATIONS.map(([name, label, color], index) => (
@@ -168,7 +186,7 @@ export function Landing() {
                     color: "var(--ink)",
                   }}
                 >
-                  <span>klyro · meeting</span>
+                  <span>zorq · meeting</span>
                   <span>today</span>
                 </div>
                 <div className="r">
@@ -508,7 +526,7 @@ function Examples() {
                 >
                   <div className="receipt">
                     <div style={{ textAlign: "center", fontWeight: 600, color: "var(--ink)" }}>
-                      KLYRO · DEVNET RECEIPT
+                      ZORQ · DEVNET RECEIPT
                     </div>
                     <div className="r">
                       <span>route</span>

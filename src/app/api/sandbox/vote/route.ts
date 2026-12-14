@@ -91,7 +91,7 @@ export async function POST(request: Request) {
       if (balance < MIN_PAYER_LAMPORTS) {
         onchainNote = "The sandbox fee wallet is out of Devnet SOL; your vote was checked but not recorded.";
       } else {
-        const memo = `Klyro judge sandbox: ${body.decision.toUpperCase()} $${body.amountUsd.toFixed(2)} ${symbol}; rules said ${evaluation.decision}. Real treasury untouched.`;
+        const memo = `Zorq judge sandbox: ${body.decision.toUpperCase()} $${body.amountUsd.toFixed(2)} ${symbol}; rules said ${evaluation.decision}. Real treasury untouched.`;
         const [sig, check] = await Promise.all([
           recordSandboxVote({ connection, payer, walletAddress: body.walletAddress, message, signature, memo }),
           body.decision === "approve"

@@ -165,7 +165,7 @@ body {
   }
 }
 
-/* Wallet Adapter button overrides to match the Klyro ink button */
+/* Wallet Adapter button overrides to match the Zorq ink button */
 .wallet-adapter-button-trigger {
   background-color: var(--color-ink) !important;
   color: var(--color-card) !important;

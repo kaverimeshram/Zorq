@@ -89,9 +89,9 @@ export function TryClient({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="k-h1 text-ink">Try Klyro</h1>
+        <h1 className="k-h1 text-ink">Try Zorq</h1>
         <p className="mt-1 max-w-2xl text-sm text-ink-2">
-          Klyro is a treasury agent for Solana teams. AI agents find and research trades with live CoinGecko data,
+          Zorq is a treasury agent for Solana teams. AI agents find and research trades with live CoinGecko data,
           fixed rules decide what needs a human, and a Squads multisig vault moves the money. Five things to try,
           no wallet needed.
         </p>
@@ -119,7 +119,7 @@ export function TryClient({
       <section className="rounded-2xl border border-line k-surface p-5">
         <h2 className="font-display text-lg font-bold text-ink">1. Check any Solana token like the Risk agent does</h2>
         <p className="mt-1 text-xs text-ink-2">
-          Paste a token mint address. Klyro pulls its onchain data from CoinGecko and runs the same checks Risk uses
+          Paste a token mint address. Zorq pulls its onchain data from CoinGecko and runs the same checks Risk uses
           before any trade.
         </p>
         <form

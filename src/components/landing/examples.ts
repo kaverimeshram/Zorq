@@ -242,7 +242,7 @@ export const COMMANDS = [
 export const FAQ = [
   [
     "Is this real money?",
-    "No. Klyro only runs on Solana Devnet. Network, RPC URL and program IDs are checked, and mainnet is rejected.",
+    "No. Zorq only runs on Solana Devnet. Network, RPC URL and program IDs are checked, and mainnet is rejected.",
   ],
   [
     "Can an AI agent execute a trade on its own?",
@@ -258,7 +258,7 @@ export const FAQ = [
   ],
   [
     "Which AI models does it use?",
-    "OpenAI, Anthropic or Gemini if you add a key. Without one, the agents run in a deterministic mode. If a provider fails, Klyro reports it rather than making something up.",
+    "OpenAI, Anthropic or Gemini if you add a key. Without one, the agents run in a deterministic mode. If a provider fails, Zorq reports it rather than making something up.",
   ],
   [
     "What if market data is missing?",

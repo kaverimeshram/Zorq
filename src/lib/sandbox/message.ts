@@ -10,7 +10,7 @@ export function buildSandboxVoteMessage(params: {
   nonce: string;
 }): string {
   return [
-    "klyro-judge-sandbox",
+    "zorq-judge-sandbox",
     "vote",
     params.decision,
     params.amountUsd.toFixed(2),

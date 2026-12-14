@@ -7,7 +7,7 @@ const quicksand = Quicksand({ subsets: ["latin"], weight: ["500", "600", "700"],
 const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-jetbrains" });
 
 export const metadata: Metadata = {
-  title: "Klyro — AI Investment Committee on Solana Devnet",
+  title: "Zorq — AI trading agent for Solana treasuries, with limits Solana enforces",
   description:
     "Multi-agent Solana Devnet investment committee with CoinGecko evidence, independent risk challenge, and deterministic policy enforcement.",
 };
