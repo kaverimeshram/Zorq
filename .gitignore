@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+
+# Environment
+.env
+.env*.local
+
+# 100x workspace artifacts
+.100x/
+
+# Logs & OS
+*.log
+.DS_Store
+tsconfig.tsbuildinfo

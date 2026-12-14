@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #090d16;
+  --bg-surface: #111827;
+  --bg-elevated: #172033;
+  --border-subtle: #243047;
+  --text-primary: #f3f6fc;
+  --text-secondary: #9fb0cc;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-rose: #f43f5e;
+  --accent-sky: #38bdf8;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  min-block-size: 100dvh;
+}
+
+/* Visible keyboard focus ring across all interactive elements */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-sky);
+  outline-offset: 2px;
+}
+
+/* Wallet Adapter button overrides to match institutional dark surface */
+.wallet-adapter-button-trigger {
+  background-color: #164e63 !important;
+  color: #ecfeff !important;
+  border: 1px solid #0891b2 !important;
+  border-radius: 0.5rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  height: 2.375rem !important;
+  padding-inline: 0.875rem !important;
+}
+
+.wallet-adapter-button-trigger:hover {
+  background-color: #0e7490 !important;
+}
+
+/* Responsive table wrapper container */
+.table-scroll-region {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  scrollbar-gutter: stable;
+}
