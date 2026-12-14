@@ -1,159 +1,107 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
-import {
-  Activity,
-  FileSearch,
-  Landmark,
-  LayoutDashboard,
-  Menu,
-  Scale,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { ShieldCheck } from "lucide-react";
+
+const WalletMultiButton = dynamic(
+  async () => (await import("@solana/wallet-adapter-react-ui")).WalletMultiButton,
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-9 w-36 rounded-lg border border-slate-700 bg-slate-900/80" />
+    ),
+  }
+);
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/committee", label: "Committee Room", icon: Scale },
-  { href: "/opportunities", label: "Opportunities", icon: Activity },
-  { href: "/treasury", label: "Treasury", icon: Landmark },
-  { href: "/audit", label: "Audit Log", icon: FileSearch },
-] as const;
+  { href: "/", label: "Dashboard" },
+  { href: "/committee", label: "Committee Room" },
+  { href: "/opportunities", label: "Opportunities" },
+  { href: "/treasury", label: "Treasury" },
+  { href: "/governance", label: "Governance" },
+  { href: "/transactions", label: "Transactions" },
+  { href: "/audit", label: "Audit" },
+];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#090d16] text-[#f3f6fc]">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-sky-500 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
-      >
-        Skip to main content
-      </a>
-
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0d1322]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Link
-              href="/"
-              className="flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight text-slate-100"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+    <div className="flex min-h-screen flex-col bg-[#0a0f1c] text-slate-100">
+      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0d1322]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Link href="/" className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span className="truncate">AI Investment Committee</span>
+              <span className="text-sm font-semibold tracking-tight text-slate-50">
+                AI Investment Committee
+              </span>
             </Link>
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
-              <span className="hidden sm:inline">Solana Devnet Only</span>
-              <span className="sm:hidden">Devnet</span>
-            </span>
-          </div>
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
-            {NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                    isActive
-                      ? "border border-sky-400/40 bg-sky-500/15 text-sky-200"
-                      : "border border-transparent text-slate-300 hover:bg-slate-800/70 hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex justify-end">
-              {mounted ? (
-                <WalletMultiButton />
-              ) : (
-                <span className="inline-flex h-9 items-center rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-300">
-                  Connect Wallet
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 p-2 text-slate-200 hover:bg-slate-700 lg:hidden"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-primary-nav"
-              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-            >
-              {mobileMenuOpen ? (
-                <X className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {mobileMenuOpen ? (
-          <nav
-            id="mobile-primary-nav"
-            aria-label="Mobile Primary"
-            className="border-t border-slate-800 bg-[#0d1322] px-4 py-3 lg:hidden"
-          >
-            <ul className="flex flex-col gap-1">
+            <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
               {NAV_ITEMS.map((item) => {
-                const isActive =
+                const active =
                   item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-                const Icon = item.icon;
                 return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
-                        isActive
-                          ? "border border-sky-400/40 bg-sky-500/15 text-sky-200"
-                          : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                      <span>{item.label}</span>
-                    </Link>
-                  </li>
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? "border border-sky-500/40 bg-sky-500/15 text-sky-200"
+                        : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
                 );
               })}
-            </ul>
-          </nav>
-        ) : null}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Solana Devnet
+            </span>
+            <WalletMultiButton />
+          </div>
+        </div>
+
+        {/* Mobile / tablet nav bar */}
+        <nav
+          aria-label="Mobile Navigation"
+          className="flex items-center gap-1 overflow-x-auto border-t border-slate-800/70 px-4 py-2 lg:hidden"
+        >
+          {NAV_ITEMS.map((item) => {
+            const active =
+              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
+                  active
+                    ? "border border-sky-500/40 bg-sky-500/15 text-sky-200"
+                    : "text-slate-400 hover:text-slate-100"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </header>
 
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        {children}
-      </main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
 
-      <footer className="border-t border-slate-800/80 bg-[#0b101d] px-4 py-4 text-xs text-slate-400 sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <span>AI Investment Committee — Milestone 2 Intelligence Layer</span>
-          <span>Solana Devnet Only · Real-money Mainnet execution disabled</span>
-        </div>
+      <footer className="border-t border-slate-800/80 bg-[#0d1322] py-4 text-center text-xs text-slate-500">
+        AI Investment Committee — Solana Devnet · Non-Custodial Governance &amp; Deterministic
+        Treasury Policy Engine
       </footer>
     </div>
   );

@@ -16,6 +16,7 @@ export default async function CommitteeRoomPage() {
 
   return (
     <CommitteeRoomClient
+      committeeId={overview.committee.id}
       initialProposals={proposals}
       initialBundle={initialBundle}
     />

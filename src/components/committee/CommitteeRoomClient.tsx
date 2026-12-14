@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { AlertOctagon, ArrowRight, Play, RefreshCw, Scale, ShieldAlert } from "lucide-react";
 import { EvidenceTable } from "@/components/committee/EvidenceTable";
 import { StatusBadge } from "@/components/committee/StatusBadge";
+import { signCommitteeActionHeaders } from "@/lib/auth/client-sign";
+import {
+  DeliberateProposalBodySchema,
+  RunCommitteeWorkflowBodySchema,
+} from "@/lib/schemas/request-schemas";
 import type {
   AgentReport,
   CommitteeProposalBundle,
@@ -12,6 +18,7 @@ import type {
 } from "@/types/domain";
 
 interface CommitteeRoomClientProps {
+  committeeId?: string;
   initialProposals: ProposalSummary[];
   initialBundle: CommitteeProposalBundle | null;
 }
@@ -21,11 +28,18 @@ function getLatestReport(reports: AgentReport[], kind: AgentReport["agentType"])
 }
 
 export function CommitteeRoomClient({
+  committeeId,
   initialProposals,
   initialBundle,
 }: CommitteeRoomClientProps) {
+  const { publicKey, signMessage } = useWallet();
   const [proposals, setProposals] = useState<ProposalSummary[]>(initialProposals);
   const [bundle, setBundle] = useState<CommitteeProposalBundle | null>(initialBundle);
+  const effectiveCommitteeId =
+    committeeId ??
+    bundle?.proposal.committeeId ??
+    proposals[0]?.committeeId ??
+    "11111111-1111-4111-8111-111111111111";
   const [loadingBundle, setLoadingBundle] = useState(false);
   const [runningAction, setRunningAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -47,20 +61,38 @@ export function CommitteeRoomClient({
 
   async function refreshProposalsList() {
     const res = await fetch("/api/proposals", { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as { proposals: ProposalSummary[] };
-      setProposals(json.proposals);
+    if (!res.ok) {
+      throw new Error("Failed to reload proposals list");
     }
+    const json = (await res.json()) as { proposals: ProposalSummary[] };
+    setProposals(json.proposals);
   }
 
   async function handleRunFullWorkflow() {
     setRunningAction(true);
     setErrorMsg(null);
     try {
+      const preflight = RunCommitteeWorkflowBodySchema.safeParse({
+        maxCandidates: 3,
+        proposedAmountUsd: 20,
+        forceRefresh: true,
+      });
+      if (!preflight.success) {
+        throw new Error(preflight.error.issues[0]?.message ?? "Invalid workflow payload");
+      }
+      const bodyStr = JSON.stringify(preflight.data);
+      const headers = await signCommitteeActionHeaders({
+        publicKey,
+        signMessage,
+        committeeId: effectiveCommitteeId,
+        action: "RUN_WORKFLOW",
+        targetId: effectiveCommitteeId,
+        rawBody: bodyStr,
+      });
       const res = await fetch("/api/committee/workflow", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxCandidates: 3, proposedAmountUsd: 20, forceRefresh: true }),
+        headers: { "Content-Type": "application/json", ...headers },
+        body: bodyStr,
       });
       const json = (await res.json()) as {
         bundle?: CommitteeProposalBundle;
@@ -83,10 +115,23 @@ export function CommitteeRoomClient({
     setRunningAction(true);
     setErrorMsg(null);
     try {
+      const preflight = DeliberateProposalBodySchema.safeParse({ forceRefresh: true });
+      if (!preflight.success) {
+        throw new Error(preflight.error.issues[0]?.message ?? "Invalid deliberation parameters");
+      }
+      const bodyStr = JSON.stringify(preflight.data);
+      const headers = await signCommitteeActionHeaders({
+        publicKey,
+        signMessage,
+        committeeId: bundle.proposal.committeeId,
+        action: "DELIBERATE_PROPOSAL",
+        targetId: bundle.proposal.id,
+        rawBody: bodyStr,
+      });
       const res = await fetch(`/api/proposals/${bundle.proposal.id}/deliberate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ forceRefresh: true }),
+        headers: { "Content-Type": "application/json", ...headers },
+        body: bodyStr,
       });
       const json = (await res.json()) as { error?: { message?: string } };
       if (!res.ok) {
@@ -471,7 +516,7 @@ export function CommitteeRoomClient({
           <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-100">
-                4. Treasurer Allocation &amp; Transaction Prep (Milestone 2 Non-Executing)
+                4. Treasurer Allocation &amp; Policy Authorization
               </h3>
               {treasurerProposal ? (
                 <StatusBadge value={treasurerProposal.swapQuoteStatus} label={`Quote: ${treasurerProposal.swapQuoteStatus}`} />
@@ -512,11 +557,28 @@ export function CommitteeRoomClient({
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-[#0d1322] p-3">
                     <dt className="text-slate-400">Route &amp; Execution</dt>
-                    <dd className="mt-1 font-mono text-xs text-amber-300">
-                      {treasurerProposal.routeId} (M2 Prep Only)
+                    <dd className="mt-1 font-mono text-xs text-sky-300">
+                      {treasurerProposal.routeId} · Tier {bundle.proposal.autonomyTier ?? "pending"}
                     </dd>
                   </div>
                 </dl>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0d1322] px-3.5 py-2.5">
+                  <span className="text-slate-300">
+                    Governance Status:{" "}
+                    <strong className="font-mono text-slate-100">{bundle.proposal.status}</strong> ·{" "}
+                    {bundle.approvalRequest
+                      ? `Quorum ${bundle.approvalRequest.collectedSigners}/${bundle.approvalRequest.requiredSigners}`
+                      : "Check deterministic policy & execution controls"}
+                  </span>
+                  <Link
+                    href={`/proposals/${bundle.proposal.id}`}
+                    className="inline-flex items-center gap-1 font-semibold text-sky-300 hover:text-sky-200"
+                  >
+                    <span>Vote &amp; Prepare Execution</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                </div>
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   <div>

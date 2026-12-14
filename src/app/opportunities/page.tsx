@@ -10,6 +10,7 @@ export default async function OpportunitiesPage() {
 
   return (
     <OpportunitiesClient
+      committeeId={overview.committee.id}
       initialOpportunities={opportunities}
       dataSource={overview.dataSource}
     />
