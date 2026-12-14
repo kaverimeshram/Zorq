@@ -1,6 +1,12 @@
 # Zorq
 
-**An AI trading agent for Solana treasuries, on a leash Solana enforces.** Four AI agents research, challenge and size treasury trades using live CoinGecko market and on-chain data. Humans approve, deterministic policy gates every trade, and approved trades execute as real Squads v4 vault transactions on Solana Devnet.
+![Zorq: give AI your treasury, not your keys](docs/banner.png)
+
+[![Live demo](https://img.shields.io/badge/live-zorq--agent.vercel.app-eb6200)](https://zorq-agent.vercel.app) [![Try it](https://img.shields.io/badge/try_it-60_seconds-24493a)](https://zorq-agent.vercel.app/try) ![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-9945FF) ![Squads v4](https://img.shields.io/badge/Squads-v4_multisig-8a5cf0) ![CoinGecko](https://img.shields.io/badge/data-CoinGecko-8dc63f) ![Tests](https://img.shields.io/badge/tests-69_passing-2f8a4f)
+
+**Give AI your treasury. Not your keys.** Zorq's AI agents research Solana tokens with live CoinGecko market and on-chain data and propose trades for your team's treasury. Small trades run inside an on-chain Squads spending limit, bigger ones wait for your signers, and no agent ever holds a treasury key. Deterministic policy gates every trade, and approved trades execute as real Squads v4 vault transactions on Solana Devnet.
+
+**Who it's for:** DAOs, crypto startups and investment clubs whose treasury already sits in a Squads multisig.
 
 Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** track.
 

@@ -21,11 +21,11 @@ export function Landing() {
             zorq
           </a>
           <nav className="nav" aria-label="Main">
-            <a href="#committee">Committee</a>
             <a href="#how">How it works</a>
-            <a href="#policy">Policy</a>
+            <a href="#who">Who it&apos;s for</a>
             <a href="#security">Security</a>
             <a href="#faq">FAQ</a>
+            <a href="/try">Try it</a>
           </nav>
           <span className="sep"></span>
           <a className="gh" href="https://github.com/kaverimeshram/Zorq">
@@ -35,7 +35,7 @@ export function Landing() {
             Repository
           </a>
           <Link className="btn btn-dark" href="/dashboard" prefetch={false}>
-            Open dashboard
+            Open the app
           </Link>
         </div>
       </header>
@@ -43,34 +43,79 @@ export function Landing() {
       <main id="top">
         <section className="hero">
           <div className="wrap">
+            <p className="eyebrow settle">
+              <span className="dot live"></span> Live on Devnet · Squads v4 · CoinGecko
+            </p>
             <h1 className="h-display h1">
-              <span className="w settle">Your</span>{" "}
-              <span className="w settle" style={{ animationDelay: ".08s" }}>
+              <span className="w settle">Give</span>{" "}
+              <span className="w settle" style={{ animationDelay: ".06s" }}>
                 AI
               </span>{" "}
-              <span className="m bob" style={{ animationDelay: ".16s" }}>
-                <ZorqMark animated />
+              <span className="w settle" style={{ animationDelay: ".12s" }}>
+                your
               </span>{" "}
-              <span className="w settle" style={{ animationDelay: ".2s" }}>
-                trading
+              <span className="w settle" style={{ animationDelay: ".18s" }}>
+                treasury.
               </span>
               <br />
-              <span className="w settle" style={{ animationDelay: ".28s" }}>
-                agent, on a leash
+              <span className="w settle" style={{ animationDelay: ".26s" }}>
+                Not
+              </span>{" "}
+              <span className="w settle" style={{ animationDelay: ".3s" }}>
+                your
+              </span>{" "}
+              <span className="w settle hl" style={{ animationDelay: ".38s" }}>
+                keys.
+              </span>{" "}
+              <span className="m bob" style={{ animationDelay: ".34s" }}>
+                <ZorqMark animated />
               </span>
             </h1>
-            <p className="lead settle" style={{ animationDelay: ".35s" }}>
-              Zorq trades your Solana team&apos;s treasury. Its AI agents research every token with live CoinGecko
-              data, but they can only spend inside limits you set, and Solana itself enforces them.
+            <p className="lead settle" style={{ animationDelay: ".45s" }}>
+              Zorq&apos;s AI agents research Solana tokens with live CoinGecko data and propose trades for
+              your team&apos;s treasury. Small trades run inside an on-chain spending limit, bigger ones wait
+              for your signers, and Solana enforces every limit. Even a hacked agent can&apos;t overspend.
             </p>
-            <div className="acts settle" style={{ animationDelay: ".45s" }}>
-              <a className="btn btn-soft" href="/try">
-                Try it in 60 seconds
+            <div className="acts settle" style={{ animationDelay: ".5s" }}>
+              <a className="btn btn-dark" href="/try">
+                Try it in 60 seconds →
               </a>
-              <a className="btn btn-dark" href="#how">
-                How it works
+              <a
+                className="btn btn-soft"
+                href="https://explorer.solana.com/tx/4H2kXPtiLEkG8vTU2LxDYtfYnAVpqTViHNCr8hAUwEiKSoSN6xVQnLPu2C7myJbLJpkFRMX2vrMrUgHMseeni2Uh?cluster=devnet"
+                target="_blank"
+                rel="noreferrer"
+              >
+                See a real trade on Solana
               </a>
             </div>
+            <p className="micro settle" style={{ animationDelay: ".55s" }}>
+              No wallet or signup needed. Devnet only, no real funds.
+            </p>
+            <ul className="proof settle" style={{ animationDelay: ".6s" }} aria-label="What is already live">
+              <li>
+                <a
+                  href="https://explorer.solana.com/address/CjvRYpz9TfrX33irqhcY9cjm69WPxGsMyaJAq9Pryyp7?cluster=devnet"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <b>2-of-2</b>
+                  <span>Squads multisig holds the funds</span>
+                </a>
+              </li>
+              <li>
+                <b>${LIMITS.smallAutoLimitUsd}/day</b>
+                <span>agent cap, enforced on-chain</span>
+              </li>
+              <li>
+                <b>4 agents</b>
+                <span>research, challenge and size every trade</span>
+              </li>
+              <li>
+                <b>0 keys</b>
+                <span>held by any agent</span>
+              </li>
+            </ul>
 
             <ol className="steps3 settle" style={{ animationDelay: ".55s" }} aria-label="How Zorq works">
               <li>
@@ -80,8 +125,8 @@ export function Landing() {
               <li>
                 <b>2. Rules decide</b>
                 <span>
-                  Up to ${LIMITS.smallAutoLimitUsd} the agent trades alone. Up to ${LIMITS.mediumChairLimitUsd} the
-                  Chair signs. Above that, both signers.
+                  Up to ${LIMITS.smallAutoLimitUsd} the agent trades alone. Up to $
+                  {LIMITS.mediumChairLimitUsd} the Chair signs. Above that, both signers.
                 </span>
               </li>
               <li>
@@ -95,6 +140,7 @@ export function Landing() {
         </section>
 
         <Lineup />
+        <WhoFor />
         <Examples />
         <Handoff />
         <ProposalMap />
@@ -131,8 +177,8 @@ export function Landing() {
                 <h3 className="h3">Four commands. Throwaway Devnet keys.</h3>
                 <p style={{ color: "var(--ink2)", lineHeight: "1.6" }}>
                   Clone it, install, and let the setup script create fresh Devnet wallets and your{" "}
-                  <span className="mono">.env.local</span>. Add Supabase for persistence and an AI key if
-                  you want the agents to use a model; otherwise they run in deterministic mode.
+                  <span className="mono">.env.local</span>. Add Supabase for persistence and an AI key if you
+                  want the agents to use a model; otherwise they run in deterministic mode.
                 </p>
                 <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   <span className="chip">Next.js 15</span>
@@ -209,14 +255,14 @@ export function Landing() {
                 <div className="stamp go">2 / 2 SIGNED</div>
               </div>
               <div>
-                <h2 className="h-display">Your first committee meeting, this afternoon.</h2>
+                <h2 className="h-display">Let the agents work. Keep the keys.</h2>
                 <div className="acts">
-                  <Link className="btn btn-light" href="/dashboard" prefetch={false}>
-                    Open dashboard
-                  </Link>
-                  <a className="link" href="#how">
-                    See how it works
+                  <a className="btn btn-light" href="/try">
+                    Try it in 60 seconds
                   </a>
+                  <Link className="link" href="/dashboard" prefetch={false}>
+                    Open the app
+                  </Link>
                 </div>
               </div>
               <ul>
@@ -272,8 +318,9 @@ export function Landing() {
             <Link href="/dashboard" prefetch={false}>
               Dashboard
             </Link>
-            <a href="#committee">Committee</a>
+            <a href="/try">Try it</a>
             <a href="#how">How it works</a>
+            <a href="#who">Who it&apos;s for</a>
             <a href="#policy">Policy</a>
             <a href="#security">Security</a>
             <a href="#faq">FAQ</a>
@@ -311,9 +358,7 @@ function Examples() {
       <section className="sec" style={{ paddingTop: "90px" }}>
         <div className="wrap">
           <h2 className="h-display h2 rv">Six moments in the committee room.</h2>
-          <p className="lead">
-            Illustrative scenarios only. All prices, votes and receipts are simulated.
-          </p>
+          <p className="lead">Illustrative scenarios only. All prices, votes and receipts are simulated.</p>
           <div className="cards">
             <article className="ex rv">
               <div className="scene g-scout">
@@ -338,8 +383,8 @@ function Examples() {
                 </div>
                 <h4>Finds what’s moving.</h4>
                 <p>
-                  Pulls trending and top-market tokens, keeps a snapshot of every number it saw, and flags
-                  the ones worth a look.
+                  Pulls trending and top-market tokens, keeps a snapshot of every number it saw, and flags the
+                  ones worth a look.
                 </p>
                 <div className="foot">
                   <span>Discovers. Can’t trade.</span>
@@ -436,8 +481,8 @@ function Examples() {
                 </div>
                 <h4>Argues the other side.</h4>
                 <p>
-                  Reads the memo independently and returns accept, reject or request more data. A reject
-                  stops the proposal cold.
+                  Reads the memo independently and returns accept, reject or request more data. A reject stops
+                  the proposal cold.
                 </p>
                 <div className="foot">
                   <span>Objects. Can’t override.</span>
@@ -491,7 +536,8 @@ function Examples() {
                       <Icon name="chair" />
                     </span>
                     <div>
-                      Approval request<small>above Chair limit · 2 needed</small>
+                      Approval request
+                      <small>above Chair limit · 2 needed</small>
                     </div>
                     <span className="pill">
                       <i></i>Waiting
@@ -523,10 +569,20 @@ function Examples() {
               <div className="scene g-treas">
                 <div
                   className="screen"
-                  style={{ background: "transparent", boxShadow: "none", padding: 0 }}
+                  style={{
+                    background: "transparent",
+                    boxShadow: "none",
+                    padding: 0,
+                  }}
                 >
                   <div className="receipt">
-                    <div style={{ textAlign: "center", fontWeight: 600, color: "var(--ink)" }}>
+                    <div
+                      style={{
+                        textAlign: "center",
+                        fontWeight: 600,
+                        color: "var(--ink)",
+                      }}
+                    >
                       ZORQ · DEVNET RECEIPT
                     </div>
                     <div className="r">
@@ -549,7 +605,13 @@ function Examples() {
                       <span>tx</span>
                       <b>5h3W…example</b>
                     </div>
-                    <div style={{ textAlign: "center", marginTop: "6px", color: "var(--ink3)" }}>
+                    <div
+                      style={{
+                        textAlign: "center",
+                        marginTop: "6px",
+                        color: "var(--ink3)",
+                      }}
+                    >
                       example layout · not a real tx
                     </div>
                   </div>
@@ -561,8 +623,8 @@ function Examples() {
                 </div>
                 <h4>Prepares the trade.</h4>
                 <p>
-                  The executor simulates the approved plan before sending it to Devnet.
-                  &quot;Confirmed&quot; means confirmed on-chain.
+                  The executor simulates the approved plan before sending it to Devnet. &quot;Confirmed&quot;
+                  means confirmed on-chain.
                 </p>
                 <div className="foot">
                   <span>Prepares. Cannot sign.</span>
@@ -577,6 +639,77 @@ function Examples() {
         </div>
       </section>
     </>
+  );
+}
+const AUDIENCES = [
+  {
+    title: "DAOs and protocol treasuries",
+    body: "Rebalance without a governance vote for every $50 trade. The cap is set once, by the signers.",
+  },
+  {
+    title: "Crypto startups",
+    body: "Put part of the runway to work with research on every trade and founders signing anything big.",
+  },
+  {
+    title: "Funds and investment clubs",
+    body: "Every idea gets a memo, a devil's advocate and a signature trail you can show your LPs.",
+  },
+] as const;
+
+const COMPARE = [
+  ["Can the agent drain the treasury?", "Yes, it holds the key", "No agent", "No. Squads caps it on-chain"],
+  [
+    "Research behind every trade",
+    "A signal, no memo",
+    "Whatever you do by hand",
+    "Analyst memo plus a Risk challenge, with CoinGecko data",
+  ],
+  ["Small trades without a meeting", "Yes", "No", "Yes, inside the daily cap"],
+  ["Big trades need humans", "No", "Yes", "Yes: one or two signers, by size"],
+  ["Audit trail", "Bot logs", "Squads history", "Hash-chained audit log plus on-chain receipts"],
+] as const;
+
+function WhoFor() {
+  return (
+    <section className="sec" id="who" style={{ paddingTop: "40px" }}>
+      <div className="wrap">
+        <h2 className="h-display h2 rv">Built for teams that hold crypto together.</h2>
+        <p className="lead rv d1" style={{ maxWidth: "640px" }}>
+          If your treasury sits in a Squads multisig, Zorq gives it an analyst desk that never sleeps and a
+          spending limit it can&apos;t argue with.
+        </p>
+        <div className="aud">
+          {AUDIENCES.map((a, i) => (
+            <div key={a.title} className={`rv d${i}`}>
+              <b>{a.title}</b>
+              <p>{a.body}</p>
+            </div>
+          ))}
+        </div>
+        <div className="cmp rv" role="region" aria-label="Zorq compared with the alternatives" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Trading bot with a hot wallet</th>
+                <th>Manual multisig</th>
+                <th className="us">Zorq</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map(([q, bot, manual, zorq]) => (
+                <tr key={q}>
+                  <th scope="row">{q}</th>
+                  <td>{bot}</td>
+                  <td>{manual}</td>
+                  <td className="us">{zorq}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   );
 }
 function Lineup() {
@@ -736,17 +869,17 @@ function Guardrails() {
                 not in prompts.
               </h2>
               <p className="lead rv d1">
-                The policy engine is plain TypeScript. It reads the Treasurer’s plan, checks 11 hard rules
-                and decides how many humans have to sign. No model can talk its way past it.
+                The policy engine is plain TypeScript. It reads the Treasurer’s plan, checks 11 hard rules and
+                decides how many humans have to sign. No model can talk its way past it.
               </p>
               <div className="tiers">
                 <div className="tier rv">
                   <span className="amt">≤ ${LIMITS.smallAutoLimitUsd}</span>
                   <div>
-                    <b>Small · restricted executor</b>
+                    <b>Small · agent alone</b>
                     <small>
-                      Chair approval by default. A restricted executor can run small trades if explicitly
-                      enabled.
+                      The agent can trade on its own through a Squads spending limit that resets daily. Solana
+                      refuses anything over it.
                     </small>
                   </div>
                 </div>
@@ -766,8 +899,7 @@ function Guardrails() {
                 </div>
               </div>
               <p className="muted rv" style={{ fontSize: "13px", marginTop: "14px" }}>
-                Default policy shown. The Chair can publish a new version; each one is kept in the audit
-                log.
+                Default policy shown. The Chair can publish a new version; each one is kept in the audit log.
               </p>
             </div>
             <PolicyDemo />
@@ -794,9 +926,7 @@ function Guardrails() {
           <div className="feat">
             <div className="rv">
               <b>Body-bound signatures</b>
-              <p>
-                Each write is signed over action, committee, target, time, nonce and a hash of the body.
-              </p>
+              <p>Each write is signed over action, committee, target, time, nonce and a hash of the body.</p>
             </div>
             <div className="rv d1">
               <b>No replays</b>
