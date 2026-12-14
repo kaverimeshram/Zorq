@@ -294,11 +294,12 @@ export function Landing() {
         </div>
         <p className="legal">Devnet only. Not investment advice. No real funds move.</p>
         <div className="wordmark" aria-hidden="true">
-          klyr
+          z
           <span className="o">
             o<i></i>
             <i></i>
           </span>
+          rq
         </div>
       </footer>
     </div>
