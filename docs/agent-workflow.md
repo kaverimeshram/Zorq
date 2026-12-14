@@ -1,7 +1,7 @@
 # AI Investment Committee — Agent Workflow & Structured Schemas
 
-**Orchestrator:** LangGraph JS (`@langchain/langgraph`) with deterministic checkpointing in PostgreSQL (`thread_id` stored on `proposals`).  
-**Validation:** Every LLM response is validated with Zod before state transition or DB persistence.
+**Orchestrator:** Typed LangGraph-style `StateGraph` (`src/lib/agents/state-graph.ts` & `src/lib/agents/graph.ts`, modeled directly on `@langchain/langgraph` semantics; offline sandbox prevented installing `@langchain/langgraph` from npm, and our graph state interface remains drop-in compatible).  
+**Validation:** Every LLM response is validated with Zod (`src/lib/schemas/agents.ts`) with at most 1 repair attempt before failing closed (`AGENT_OUTPUT_INVALID`). Deterministic server-side checks pin CoinGecko/Devnet evidence fields (`verifyCitedClaimsAgainstEvidence`) and enforce Risk `ACCEPT`/`REJECT`/`REQUEST_MORE_DATA` floors and `isTokenApproved` mint+id verification so external LLMs cannot waive missing evidence or policy rules. In Milestone 2, Treasurer runs strictly in **preparation-only** mode (`executionStatusNote: "PREPARATION_ONLY_NO_M2_EXECUTION"`) and records unavailable Devnet swap quotes explicitly as `"unavailable"`.
 
 ---
 

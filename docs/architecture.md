@@ -1,10 +1,10 @@
 # AI Investment Committee — System Architecture & Repository Structure
 
-**Status:** Planning Baseline (Milestone 0)  
+**Status:** Milestone 2 Implemented (CoinGecko + Multi-Agent Intelligence Layer)  
 **Network:** Solana Devnet (`devnet` only; mainnet execution disabled)  
 **Primary Market Data:** CoinGecko API  
 **Database:** PostgreSQL via Supabase  
-**Orchestration:** Node.js + TypeScript + LangGraph JS  
+**Orchestration:** Node.js + TypeScript + LangGraph-compatible StateGraph (`src/lib/agents/state-graph.ts`, ready for drop-in `@langchain/langgraph` when online npm registry access is available)  
 **Frontend:** Next.js (App Router) + React + TypeScript + Tailwind CSS + Solana Wallet Adapter  
 
 ---
@@ -211,5 +211,8 @@ Because Jupiter's main aggregator targets Solana Mainnet-beta and most long-tail
   - `transactions` carries a unique partial index on `(proposal_id)` for non-failed execution records (`status IN ('pending', 'submitted', 'confirmed')`) plus an `idempotency_key` column.
 - **Tamper-Evident Audit Log:**
   - `audit_events` has database triggers rejecting `UPDATE` and `DELETE` operations, plus a SHA-256 `prev_hash` / `event_hash` chain per committee so any out-of-band modification is detectable.
+- **Server / Client Env Split & Audit Canonicalization:**
+  - `src/lib/config/public-env.ts` isolates client-safe `NEXT_PUBLIC_*` schemas so server secrets (`COINGECKO_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, LLM API keys) and `ServerEnvSchema` never enter `.next/static/`.
+  - `src/lib/db/audit.ts` canonicalizes JSON keys recursively (`canonicalizeJson`) before SHA-256 hashing so PostgreSQL `jsonb` key reordering never breaks `verifyAuditChain()`, and retries `23505` conflicts against `uq_audit_prev_hash_per_committee`.
 - **Strict AI Output Validation:**
-  - Every agent response is parsed as JSON and validated with Zod before persistence. Invalid outputs trigger at most one repair/retry attempt; repeated failure marks the step `failed` and blocks progression.
+  - Every agent response is parsed as JSON and validated with Zod before persistence. Invalid outputs trigger at most one repair/retry attempt; repeated failure marks the step `failed` and blocks progression. Deterministic checks pin Risk decisions (`REJECT` / `REQUEST_MORE_DATA`), verify every cited `evidenceSnapshotId`, and prevent an LLM from waiving policy checks or mint verification.

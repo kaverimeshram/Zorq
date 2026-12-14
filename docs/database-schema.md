@@ -281,6 +281,19 @@ create trigger trg_audit_no_delete
 
 ---
 
+## 2B. Milestone 2 Intelligence Migration (`supabase/migrations/0002_milestone2_intelligence.sql`)
+
+Milestone 2 extends `0001_init.sql` additively without altering or dropping Milestone 1 tables or triggers:
+- Adds `'needs_more_data'` to `proposal_status` enum and `decision text check (decision in ('ACCEPT', 'REJECT', 'REQUEST_MORE_DATA'))` to `risk_assessments`.
+- Adds `opportunities` (CoinGecko discovery feed candidates) and links `proposals.opportunity_id -> opportunities(id)`.
+- Allows `evidence_snapshots.proposal_id` to be nullable when attaching snapshots directly to `opportunity_id` (`chk_evidence_target`).
+- Adds `treasurer_proposals` (structured non-executing allocation & quote-status records in Milestone 2; `transactions` remains strictly reserved for execution in Milestone 4).
+- Adds `agent_executions` (ordered per-node workflow trace, `attempt`, `model_id`, status, and error tracking).
+- Adds `proposal_status_changes` (explicit status transition log alongside hash-chained `audit_events`).
+- Adds `uq_audit_prev_hash_per_committee` unique index on `audit_events (committee_id, prev_hash)` to prevent hash-chain forks under concurrent appends.
+
+---
+
 ## 3. Daily Spending Limit Calculation
 
 Daily expenditure is computed deterministically in SQL/TypeScript from `transactions`:

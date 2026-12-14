@@ -24,9 +24,11 @@ Each milestone is independently testable, verified against deterministic propert
 
 ---
 
-## Milestone 2: CoinGecko Integration & Multi-Agent Committee (Phase 2)
+## Milestone 2: CoinGecko Integration & Multi-Agent Committee (Phase 2 — Complete, Verified `READY FOR MILESTONE 3`)
 
-**Goal:** Implement CoinGecko market data pipeline, LangGraph JS workflow, and Scout, Analyst, and Risk Agent with structured JSON validation and persisted evidence.
+**Goal:** Implement CoinGecko market data pipeline, LangGraph JS-compatible `StateGraph` workflow, and Scout, Analyst, Risk Agent, and non-executing Treasurer prep with structured JSON validation and persisted evidence.
+
+**Implementation Note:** `@langchain/langgraph` could not be fetched from npm in the network-restricted sandbox (`403 Forbidden`), so `src/lib/agents/state-graph.ts` implements a strongly typed `StateGraph` runtime matching the documented state machine semantics cleanly without external dependency risk. See `.100x/review/milestone-2-findings.md` for Round 1 & Round 2 Judge verification.
 
 **Deliverables:**
 - CoinGecko API client (`src/lib/market/coingecko.ts`) with rate-limit/timeout handling, cache TTLs, and explicit `unavailable`/`stale` status modeling.

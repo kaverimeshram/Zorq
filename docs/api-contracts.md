@@ -100,11 +100,22 @@ Fetches live Solana Devnet balances for both the **Shared Squads Multisig Vault*
 
 ---
 
-### `POST /api/opportunities/scan`
-Triggers the **Scout Agent** to fetch live CoinGecko trending/markets data, score candidates, persist `evidence_snapshots`, and create new `discovered` proposals (never executing trades).
-- **Request Body:** `{ maxCandidates?: number }` (default `3`, max `5`)
+### `POST /api/opportunities/scan` & `GET /api/opportunities`
+- `GET /api/opportunities`: Lists persisted CoinGecko market opportunities (`?limit=25`) with attached evidence snapshots.
+- `POST /api/opportunities/scan`: Triggers the **Scout Agent** to fetch live CoinGecko trending/markets data, score candidates, persist `opportunities` + `evidence_snapshots`, and optionally promote the top candidate (`promoteTopCandidate`). Returns `502 ERR_UPSTREAM_DATA` on CoinGecko outage without inventing metrics.
+- **Request Body (`POST`):** `{ maxCandidates?: number, promoteTopCandidate?: boolean }` (default `3`, max `5`)
 - **Response `201`:**
-  `{ opportunities: Proposal[], scoutReportId: string, fetchedAt: string }`
+  `{ opportunities: Opportunity[], candidates: ScoutCandidate[], promotedProposal: ProposalRecord | null, modelId: string, fetchedAt: string, endpointRefs: string[] }`
+
+---
+
+### `GET /api/proposals/[id]/reports` & `GET /api/proposals/[id]/evidence` (plus `/api/reports` & `/api/evidence`)
+- Retrieve structured `agent_reports`, `riskAssessment`, `treasurerProposal`, and `evidence_snapshots` scoped to a proposal or filtered via `?proposalId=` / `?opportunityId=`.
+
+---
+
+### `POST /api/committee/workflow`
+Executes the full Milestone 2 LangGraph workflow (`Scout -> Analyst -> Risk Agent -> PolicyGate -> Treasurer -> Proposal`) from an existing `proposalId`, an `opportunityId`, explicit `coingeckoId`, or a fresh Scout CoinGecko scan (non-executing preparation only in Milestone 2; returns `409 ERR_INVALID_STATE` if `proposalId` is already `'researching'` or non-deliberable).
 
 ---
 
