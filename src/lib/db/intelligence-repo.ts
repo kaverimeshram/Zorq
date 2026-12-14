@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendAuditEvent } from "@/lib/db/audit";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
+import { listVotesForProposal } from "@/lib/db/governance-repo";
 import { getPreviewStore } from "@/lib/db/preview-store";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
 import type {
@@ -279,12 +280,36 @@ interface AuditRow {
 interface TransactionRow {
   id: string;
   proposal_id: string;
+  committee_id: string;
   execution_mode: TransactionSummary["executionMode"];
   route_id: string;
+  squads_transaction_index: number | null;
+  squads_proposal_pda: string | null;
+  squads_tx_status: string | null;
   transaction_signature: string | null;
+  input_mint: string;
+  output_mint: string;
   amount_usd: number | string;
+  input_amount_raw: string;
+  expected_output_raw: string;
+  quote_price_usd: number | string;
+  market_ref_price_usd: number | string;
+  expected_slippage_bps: number;
+  quote_fetched_at: string;
+  idempotency_key: string;
   status: TransactionSummary["status"];
+  simulation_status: "not_simulated" | "passed" | "failed" | null;
+  simulation_logs: string[] | null;
+  simulation_units_consumed: number | null;
+  simulation_error: string | null;
+  simulated_at: string | null;
+  explorer_url: string | null;
+  quote_hash: string | null;
+  prepared_tx_base64: string | null;
+  prepared_message_sha256: string | null;
+  error_message: string | null;
   created_at: string;
+  confirmed_at: string | null;
 }
 
 interface PolicyRow {
@@ -292,15 +317,19 @@ interface PolicyRow {
   committee_id: string;
   version: number;
   max_trade_size_usd: number | string;
+  max_single_trade_pct: number | string | null;
   max_token_exposure_pct: number | string;
   min_stablecoin_reserve_usd: number | string;
+  min_liquidity_usd: number | string | null;
   max_slippage_bps: number;
+  max_price_age_seconds: number | null;
   daily_spending_limit_usd: number | string;
   small_auto_limit_usd: number | string;
   medium_chair_limit_usd: number | string;
   auto_execution_enabled: boolean;
   approved_tokens: TreasuryPolicy["approvedTokens"];
   approved_routes: string[];
+  supported_networks: string[] | null;
   created_by: string;
   change_reason: string;
   is_active: boolean;
@@ -1129,6 +1158,13 @@ export async function claimProposalForResearch(params: {
     patch.proposed_amount_usd = params.proposedAmountUsd;
   }
 
+  const { data: priorRow } = await client
+    .from("proposals")
+    .select("status")
+    .eq("id", params.proposalId)
+    .in("status", params.allowedFromStatuses)
+    .maybeSingle<{ status: ProposalStatus }>();
+
   const { data: claimedRows, error: claimErr } = await client
     .from("proposals")
     .update(patch)
@@ -1157,7 +1193,7 @@ export async function claimProposalForResearch(params: {
   const updated = mapProposalRow(claimedRow);
   const { error: chgErr } = await client.from("proposal_status_changes").insert({
     proposal_id: params.proposalId,
-    from_status: null,
+    from_status: priorRow?.status ?? null,
     to_status: "researching",
     changed_by: params.changedBy,
     reason: params.reason,
@@ -1173,6 +1209,7 @@ export async function claimProposalForResearch(params: {
     eventType: "PROPOSAL_STATUS_CHANGED",
     actor: params.changedBy,
     eventData: {
+      fromStatus: priorRow?.status ?? null,
       toStatus: "researching",
       reason: params.reason,
       policyVersionId: params.policyVersionId,
@@ -1344,9 +1381,16 @@ export async function getCommitteeProposalBundle(
     const proposal = store.proposals.find((p) => p.id === proposalId);
     if (!proposal) return null;
     const overview = await getCommitteeOverview();
+    const policyVersion =
+      store.policies.find((p) => p.id === proposal.policyVersionId) ?? overview.activePolicy;
+    const approvalRequest =
+      store.approvalRequests.find((r) => r.proposalId === proposalId && r.status === "pending") ??
+      store.approvalRequests.find((r) => r.proposalId === proposalId) ??
+      null;
+    const votes = await listVotesForProposal(proposalId, overview.members);
     return {
       proposal,
-      policyVersion: overview.activePolicy,
+      policyVersion,
       evidenceSnapshots: store.evidenceSnapshots.filter((e) => e.proposalId === proposalId),
       agentReports: store.agentReports.filter((r) => r.proposalId === proposalId),
       riskAssessment: store.riskAssessments.find((r) => r.proposalId === proposalId) ?? null,
@@ -1355,8 +1399,10 @@ export async function getCommitteeProposalBundle(
         .filter((e) => e.proposalId === proposalId)
         .sort((a, b) => a.stepOrder - b.stepOrder),
       statusChanges: store.proposalStatusChanges.filter((s) => s.proposalId === proposalId),
+      approvalRequest,
+      votes,
       auditEvents: store.auditEvents.filter((a) => a.proposalId === proposalId),
-      transactions: [],
+      transactions: store.transactions.filter((t) => t.proposalId === proposalId),
     };
   }
 
@@ -1381,6 +1427,9 @@ export async function getCommitteeProposalBundle(
     treasurerRes,
     executionsRes,
     statusChangesRes,
+    approvalReqRes,
+    votesRes,
+    membersRes,
     auditRes,
     txRes,
   ] = await Promise.all([
@@ -1424,6 +1473,51 @@ export async function getCommitteeProposalBundle(
       .order("created_at", { ascending: true })
       .returns<StatusChangeRow[]>(),
     client
+      .from("approval_requests")
+      .select("*")
+      .eq("proposal_id", proposalId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{
+        id: string;
+        committee_id: string;
+        proposal_id: string;
+        policy_version_id: string;
+        autonomy_tier: AutonomyTier;
+        required_signers: number;
+        collected_signers: number;
+        requested_amount_usd: number | string;
+        status: "pending" | "approved" | "rejected" | "superseded";
+        policy_decision: "ALLOWED" | "REQUIRES_HUMAN_APPROVAL" | "REQUIRES_SECOND_APPROVAL" | "BLOCKED";
+        policy_reasons: string[];
+        created_at: string;
+        resolved_at: string | null;
+      }>(),
+    client
+      .from("votes")
+      .select("*")
+      .eq("proposal_id", proposalId)
+      .order("created_at", { ascending: true })
+      .returns<
+        Array<{
+          id: string;
+          proposal_id: string;
+          member_id: string;
+          decision: "approve" | "reject" | "request_research";
+          approved_amount_usd: number | string | null;
+          comment: string;
+          wallet_signature: string;
+          created_at: string;
+        }>
+      >(),
+    client
+      .from("members")
+      .select("id, wallet_address, display_name, role")
+      .eq("committee_id", proposal.committeeId)
+      .returns<
+        Array<{ id: string; wallet_address: string; display_name: string; role: "chair" | "signer" | "observer" }>
+      >(),
+    client
       .from("audit_events")
       .select("*")
       .eq("proposal_id", proposalId)
@@ -1431,7 +1525,7 @@ export async function getCommitteeProposalBundle(
       .returns<AuditRow[]>(),
     client
       .from("transactions")
-      .select("id, proposal_id, execution_mode, route_id, transaction_signature, amount_usd, status, created_at")
+      .select("*")
       .eq("proposal_id", proposalId)
       .order("created_at", { ascending: false })
       .returns<TransactionRow[]>(),
@@ -1455,20 +1549,30 @@ export async function getCommitteeProposalBundle(
     committeeId: p.committee_id,
     version: p.version,
     maxTradeSizeUsd: Number(p.max_trade_size_usd),
+    maxSingleTradePct: p.max_single_trade_pct === null ? 20 : Number(p.max_single_trade_pct),
     maxTokenExposurePct: Number(p.max_token_exposure_pct),
     minStablecoinReserveUsd: Number(p.min_stablecoin_reserve_usd),
+    minLiquidityUsd: p.min_liquidity_usd === null ? 0 : Number(p.min_liquidity_usd),
     maxSlippageBps: p.max_slippage_bps,
+    maxPriceAgeSeconds: p.max_price_age_seconds ?? 120,
     dailySpendingLimitUsd: Number(p.daily_spending_limit_usd),
     smallAutoLimitUsd: Number(p.small_auto_limit_usd),
     mediumChairLimitUsd: Number(p.medium_chair_limit_usd),
     autoExecutionEnabled: p.auto_execution_enabled,
     approvedTokens: p.approved_tokens ?? [],
     approvedRoutes: p.approved_routes ?? [],
+    supportedNetworks:
+      Array.isArray(p.supported_networks) && p.supported_networks.length > 0
+        ? p.supported_networks
+        : ["devnet"],
     createdBy: p.created_by,
     changeReason: p.change_reason,
     isActive: p.is_active,
     createdAt: p.created_at,
   };
+
+  const memberById = new Map((membersRes.data ?? []).map((m) => [m.id, m]));
+  const approvalRow = approvalReqRes.data;
 
   return {
     proposal,
@@ -1479,6 +1583,39 @@ export async function getCommitteeProposalBundle(
     treasurerProposal: treasurerRes.data ? mapTreasurerRow(treasurerRes.data) : null,
     agentExecutions: (executionsRes.data ?? []).map(mapExecutionRow),
     statusChanges: (statusChangesRes.data ?? []).map(mapStatusChangeRow),
+    approvalRequest: approvalRow
+      ? {
+          id: approvalRow.id,
+          committeeId: approvalRow.committee_id,
+          proposalId: approvalRow.proposal_id,
+          policyVersionId: approvalRow.policy_version_id,
+          autonomyTier: approvalRow.autonomy_tier,
+          requiredSigners: approvalRow.required_signers,
+          collectedSigners: approvalRow.collected_signers,
+          requestedAmountUsd: Number(approvalRow.requested_amount_usd),
+          status: approvalRow.status,
+          policyDecision: approvalRow.policy_decision,
+          policyReasons: approvalRow.policy_reasons ?? [],
+          createdAt: approvalRow.created_at,
+          resolvedAt: approvalRow.resolved_at,
+        }
+      : null,
+    votes: (votesRes.data ?? []).map((v) => {
+      const m = memberById.get(v.member_id);
+      return {
+        id: v.id,
+        proposalId: v.proposal_id,
+        memberId: v.member_id,
+        walletAddress: m?.wallet_address,
+        memberRole: m?.role,
+        displayName: m?.display_name,
+        decision: v.decision,
+        approvedAmountUsd: v.approved_amount_usd === null ? null : Number(v.approved_amount_usd),
+        comment: v.comment,
+        walletSignature: v.wallet_signature,
+        createdAt: v.created_at,
+      };
+    }),
     auditEvents: (auditRes.data ?? []).map((row) => ({
       id: row.id,
       committeeId: row.committee_id,
@@ -1494,12 +1631,36 @@ export async function getCommitteeProposalBundle(
     transactions: (txRes.data ?? []).map((tx) => ({
       id: tx.id,
       proposalId: tx.proposal_id,
+      committeeId: tx.committee_id,
       executionMode: tx.execution_mode,
       routeId: tx.route_id,
+      squadsTransactionIndex: tx.squads_transaction_index,
+      squadsProposalPda: tx.squads_proposal_pda,
+      squadsTxStatus: tx.squads_tx_status,
       transactionSignature: tx.transaction_signature,
+      inputMint: tx.input_mint,
+      outputMint: tx.output_mint,
       amountUsd: Number(tx.amount_usd),
+      inputAmountRaw: tx.input_amount_raw,
+      expectedOutputRaw: tx.expected_output_raw,
+      quotePriceUsd: Number(tx.quote_price_usd),
+      marketRefPriceUsd: Number(tx.market_ref_price_usd),
+      expectedSlippageBps: tx.expected_slippage_bps,
+      quoteFetchedAt: tx.quote_fetched_at,
+      idempotencyKey: tx.idempotency_key,
       status: tx.status,
+      simulationStatus: tx.simulation_status ?? "not_simulated",
+      simulationLogs: Array.isArray(tx.simulation_logs) ? tx.simulation_logs : [],
+      simulationUnitsConsumed: tx.simulation_units_consumed,
+      simulationError: tx.simulation_error,
+      simulatedAt: tx.simulated_at,
+      explorerUrl: tx.explorer_url,
+      quoteHash: tx.quote_hash,
+      preparedTxBase64: tx.prepared_tx_base64,
+      preparedMessageSha256: tx.prepared_message_sha256,
+      errorMessage: tx.error_message,
       createdAt: tx.created_at,
+      confirmedAt: tx.confirmed_at,
     })),
   };
 }
@@ -1562,4 +1723,34 @@ export async function listAgentReports(params: {
   const { data, error } = await query.returns<AgentReportRow[]>();
   if (error) throw new Error(`Failed to list agent reports: ${error.message}`);
   return (data ?? []).map(mapAgentReportRow);
+}
+
+export async function listAgentExecutions(params: {
+  committeeId: string;
+  proposalId?: string;
+  limit?: number;
+}): Promise<AgentExecutionRecord[]> {
+  const limit = params.limit ?? 50;
+  const { configured, client } = getSupabaseServerClient();
+  if (!configured || !client) {
+    const store = getPreviewStore();
+    return store.agentExecutions
+      .filter((e) => e.committeeId === params.committeeId)
+      .filter((e) => (params.proposalId ? e.proposalId === params.proposalId : true))
+      .slice(-limit)
+      .reverse();
+  }
+
+  let query = client
+    .from("agent_executions")
+    .select("*")
+    .eq("committee_id", params.committeeId)
+    .order("started_at", { ascending: false })
+    .limit(limit);
+
+  if (params.proposalId) query = query.eq("proposal_id", params.proposalId);
+
+  const { data, error } = await query.returns<AgentExecutionRow[]>();
+  if (error) throw new Error(`Failed to list agent executions: ${error.message}`);
+  return (data ?? []).map(mapExecutionRow);
 }

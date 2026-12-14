@@ -17,6 +17,14 @@ export type ProposalStatus =
 
 export type AutonomyTier = "small_auto" | "medium_chair" | "large_multisig";
 
+export type PolicyDecision =
+  | "ALLOWED"
+  | "REQUIRES_HUMAN_APPROVAL"
+  | "REQUIRES_SECOND_APPROVAL"
+  | "BLOCKED";
+
+export type VoteDecision = "approve" | "reject" | "request_research";
+
 export type AgentKind = "scout" | "analyst" | "risk" | "treasurer";
 
 export type AgentStepKind = AgentKind | "policy_gate";
@@ -69,19 +77,42 @@ export interface TreasuryPolicy {
   committeeId: string;
   version: number;
   maxTradeSizeUsd: number;
+  maxSingleTradePct: number;
   maxTokenExposurePct: number;
   minStablecoinReserveUsd: number;
+  minLiquidityUsd: number;
   maxSlippageBps: number;
+  maxPriceAgeSeconds: number;
   dailySpendingLimitUsd: number;
   smallAutoLimitUsd: number;
   mediumChairLimitUsd: number;
   autoExecutionEnabled: boolean;
   approvedTokens: ApprovedTokenConfig[];
   approvedRoutes: string[];
+  supportedNetworks: string[];
   createdBy: string;
   changeReason: string;
   isActive: boolean;
   createdAt: string;
+}
+
+export interface PolicyRuleCheck {
+  rule: string;
+  passed: boolean;
+  actual: string;
+  limit: string;
+  message: string;
+}
+
+export interface PolicyEvaluationResult {
+  decision: PolicyDecision;
+  allowedToExecuteWithoutHuman: boolean;
+  tier: AutonomyTier;
+  requiredSigners: number;
+  policyVersion: number;
+  violations: string[];
+  rules: PolicyRuleCheck[];
+  evaluatedAt: string;
 }
 
 export interface OpportunityMarketSnapshot {
@@ -247,6 +278,36 @@ export interface ProposalStatusChange {
   createdAt: string;
 }
 
+export interface ApprovalRequestRecord {
+  id: string;
+  committeeId: string;
+  proposalId: string;
+  policyVersionId: string;
+  autonomyTier: AutonomyTier;
+  requiredSigners: number;
+  collectedSigners: number;
+  requestedAmountUsd: number;
+  status: "pending" | "approved" | "rejected" | "superseded";
+  policyDecision: PolicyDecision;
+  policyReasons: string[];
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface VoteRecord {
+  id: string;
+  proposalId: string;
+  memberId: string;
+  walletAddress?: string;
+  memberRole?: MemberRole;
+  displayName?: string;
+  decision: VoteDecision;
+  approvedAmountUsd: number | null;
+  comment: string;
+  walletSignature: string;
+  createdAt: string;
+}
+
 export interface AuditEvent {
   id: string;
   committeeId: string;
@@ -260,6 +321,54 @@ export interface AuditEvent {
   createdAt: string;
 }
 
+export interface TransactionSummary {
+  id: string;
+  proposalId: string;
+  committeeId?: string;
+  executionMode: "restricted_auto" | "squads_multisig";
+  routeId: string;
+  squadsTransactionIndex?: number | null;
+  squadsProposalPda?: string | null;
+  squadsTxStatus?: string | null;
+  transactionSignature: string | null;
+  inputMint?: string;
+  outputMint?: string;
+  amountUsd: number;
+  inputAmountRaw?: string;
+  expectedOutputRaw?: string;
+  quotePriceUsd?: number;
+  marketRefPriceUsd?: number;
+  expectedSlippageBps?: number;
+  quoteFetchedAt?: string;
+  idempotencyKey?: string;
+  status: "prepared" | "pending_signatures" | "submitted" | "confirmed" | "failed";
+  simulationStatus?: "not_simulated" | "passed" | "failed";
+  simulationLogs?: string[];
+  simulationUnitsConsumed?: number | null;
+  simulationError?: string | null;
+  simulatedAt?: string | null;
+  explorerUrl?: string | null;
+  quoteHash?: string | null;
+  preparedTxBase64?: string | null;
+  preparedMessageSha256?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  confirmedAt?: string | null;
+}
+
+export interface SquadsMultisigStatus {
+  configured: boolean;
+  existsOnDevnet: boolean;
+  multisigAddress: string | null;
+  vaultPda: string | null;
+  threshold: number | null;
+  transactionIndex: number | null;
+  staleTransactionIndex: number | null;
+  membersCount: number | null;
+  status: "ok" | "unconfigured" | "unavailable";
+  note: string;
+}
+
 export interface CommitteeProposalBundle {
   proposal: ProposalRecord;
   policyVersion: TreasuryPolicy;
@@ -269,19 +378,10 @@ export interface CommitteeProposalBundle {
   treasurerProposal: TreasurerProposalRecord | null;
   agentExecutions: AgentExecutionRecord[];
   statusChanges: ProposalStatusChange[];
+  approvalRequest: ApprovalRequestRecord | null;
+  votes: VoteRecord[];
   auditEvents: AuditEvent[];
   transactions: TransactionSummary[];
-}
-
-export interface TransactionSummary {
-  id: string;
-  proposalId: string;
-  executionMode: "restricted_auto" | "squads_multisig";
-  routeId: string;
-  transactionSignature: string | null;
-  amountUsd: number;
-  status: "prepared" | "pending_signatures" | "submitted" | "confirmed" | "failed";
-  createdAt: string;
 }
 
 export interface TokenBalance {

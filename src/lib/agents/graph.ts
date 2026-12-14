@@ -7,6 +7,12 @@ import { END, START, StateGraph, type GraphExecutionTraceEntry } from "@/lib/age
 import { runTreasurerAgent, type TreasurerPrepResult } from "@/lib/agents/treasurer";
 import { appendAuditEvent } from "@/lib/db/audit";
 import {
+  clearVotesForProposal,
+  createOrReplaceApprovalRequest,
+  getDailySpentUsd,
+  supersedePendingApprovalRequests,
+} from "@/lib/db/governance-repo";
+import {
   claimProposalForResearch,
   clearRiskAssessment,
   clearTreasurerProposal,
@@ -20,10 +26,13 @@ import {
   updateProposalTokenAddressIfUnavailable,
 } from "@/lib/db/intelligence-repo";
 import type { CoinGeckoClient } from "@/lib/market/coingecko";
+import { classifyAutonomyTier as classifyAutonomyDetails } from "@/lib/policy/autonomy";
+import { evaluateTreasuryPolicy } from "@/lib/policy/engine";
 import type {
   AutonomyTier,
   CommitteeProposalBundle,
   EvidenceSnapshot,
+  PolicyEvaluationResult,
   ProposalRecord,
   ProposalStatus,
   TreasuryPolicy,
@@ -62,6 +71,7 @@ export interface CommitteeWorkflowState extends Record<string, unknown> {
   autonomyTier: AutonomyTier | null;
   policyAllowed: boolean;
   policyViolations: string[];
+  policyEvaluation: PolicyEvaluationResult | null;
   terminalStatus: ProposalStatus;
   failureMessage: string | null;
   stepCounter: number;
@@ -71,15 +81,14 @@ export interface CommitteeWorkflowOutput {
   bundle: CommitteeProposalBundle;
   trace: GraphExecutionTraceEntry[];
   terminalStatus: ProposalStatus;
+  policyEvaluation?: PolicyEvaluationResult | null;
 }
 
 export function classifyAutonomyTier(
   amountUsd: number,
   policy: TreasuryPolicy
 ): AutonomyTier {
-  if (amountUsd <= policy.smallAutoLimitUsd) return "small_auto";
-  if (amountUsd <= policy.mediumChairLimitUsd) return "medium_chair";
-  return "large_multisig";
+  return classifyAutonomyDetails(amountUsd, policy).tier;
 }
 
 export function evaluateDeterministicPrePolicy(params: {
@@ -168,10 +177,12 @@ export async function runDeliberationWorkflow(params: {
   }
 
   let workingProposal = claimResult.proposal;
-  // Remove stale downstream risk & treasurer records before running a fresh deliberation pass
+  // Remove stale downstream risk, treasurer, vote & pending approval records before running fresh deliberation
   await Promise.all([
     clearRiskAssessment(workingProposal.id),
     clearTreasurerProposal(workingProposal.id),
+    clearVotesForProposal(workingProposal.id),
+    supersedePendingApprovalRequests(workingProposal.id),
   ]);
 
   const existingBundle = await getCommitteeProposalBundle(workingProposal.id);
@@ -488,23 +499,111 @@ export async function runDeliberationWorkflow(params: {
         customInvoker: params.customInvoker,
       });
 
-      const finalStatus: ProposalStatus =
+      const dailySpentUsd = await getDailySpentUsd(state.committeeId);
+      const existingTokenUsd =
+        (state.treasurySnapshot.multisigVault.tokens.find(
+          (t) => t.mint === state.proposal.tokenAddress
+        )?.usdValue ?? 0) +
+        (state.treasurySnapshot.restrictedExecutionAccount.tokens.find(
+          (t) => t.mint === state.proposal.tokenAddress
+        )?.usdValue ?? 0);
+
+      let policyEval: PolicyEvaluationResult | null = null;
+      let finalStatus: ProposalStatus =
         treasurerResult.output.recommendation === "block"
           ? "blocked_by_risk"
           : "awaiting_approval";
+      let blockingReason: string | null = treasurerResult.output.blockingReason;
+
+      if (treasurerResult.output.recommendation !== "block") {
+        policyEval = evaluateTreasuryPolicy({
+          amountUsd: treasurerResult.output.proposedAllocationUsd,
+          network: state.treasurySnapshot.network,
+          tokenAddress: state.proposal.tokenAddress,
+          coingeckoId: state.proposal.coingeckoId,
+          routeId: treasurerResult.output.routeId,
+          policy: state.policy,
+          treasurySnapshot: state.treasurySnapshot,
+          dailySpentUsd,
+          riskAssessment: state.riskResult!.assessment,
+          marketPriceUsd: treasurerResult.treasurerProposal.marketPriceUsd,
+          marketPriceObservedAt:
+            treasurerResult.treasurerProposal.marketPriceObservedAt ??
+            treasurerResult.spotEvidence.observedAt,
+          slippageBps: treasurerResult.treasurerProposal.estimatedSlippageBps,
+          existingTokenUsd,
+          nowMs: params.nowMs,
+        });
+
+        await appendAuditEvent({
+          committeeId: state.committeeId,
+          proposalId: state.proposal.id,
+          eventType: "POLICY_EVALUATED",
+          actor: "policy_engine",
+          eventData: {
+            decision: policyEval.decision,
+            tier: policyEval.tier,
+            requiredSigners: policyEval.requiredSigners,
+            policyVersion: policyEval.policyVersion,
+            violations: policyEval.violations,
+            evaluatedAt: policyEval.evaluatedAt,
+          },
+        });
+
+        if (policyEval.decision === "BLOCKED") {
+          finalStatus = "blocked_by_risk";
+          blockingReason = policyEval.rules
+            .filter((r) => !r.passed)
+            .map((r) => `${r.rule}: ${r.message}`)
+            .join(" ");
+        } else if (policyEval.decision === "ALLOWED") {
+          finalStatus = "approved_auto";
+          await createOrReplaceApprovalRequest({
+            committeeId: state.committeeId,
+            proposalId: state.proposal.id,
+            policyVersionId: state.policy.id,
+            autonomyTier: policyEval.tier,
+            requiredSigners: 0,
+            requestedAmountUsd: treasurerResult.output.proposedAllocationUsd,
+            policyDecision: policyEval.decision,
+            policyReasons: policyEval.rules.map((r) => `${r.rule}: ${r.message}`),
+          });
+        } else {
+          finalStatus = "awaiting_approval";
+          await createOrReplaceApprovalRequest({
+            committeeId: state.committeeId,
+            proposalId: state.proposal.id,
+            policyVersionId: state.policy.id,
+            autonomyTier: policyEval.tier,
+            requiredSigners: policyEval.requiredSigners,
+            requestedAmountUsd: treasurerResult.output.proposedAllocationUsd,
+            policyDecision: policyEval.decision,
+            policyReasons: policyEval.rules.map((r) => `${r.rule}: ${r.message}`),
+          });
+        }
+      }
+
+      const effectiveTier = policyEval?.tier ?? state.autonomyTier;
+      const statusReason =
+        finalStatus === "blocked_by_risk"
+          ? blockingReason ?? "Blocked by Treasurer or deterministic Policy Engine."
+          : finalStatus === "approved_auto"
+            ? `Deterministic policy APPROVED small_auto $${treasurerResult.output.proposedAllocationUsd.toFixed(
+                2
+              )} trade under Policy v${state.policy.version}.`
+            : `Treasurer prepared $${treasurerResult.output.proposedAllocationUsd.toFixed(
+                2
+              )} proposal; deterministic Policy Engine requires ${
+                policyEval?.requiredSigners ?? 1
+              } human signer(s) (${effectiveTier}).`;
 
       const updated = await updateProposalStatus({
         proposalId: state.proposal.id,
         toStatus: finalStatus,
         changedBy: "treasurer",
-        reason:
-          finalStatus === "blocked_by_risk"
-            ? treasurerResult.output.blockingReason ?? "Treasurer blocked stale/missing market reference"
-            : `Treasurer prepared $${treasurerResult.output.proposedAllocationUsd.toFixed(
-                2
-              )} proposal (Milestone 2 prep only; awaiting Human governance / M3-M4 execution).`,
-        autonomyTier: state.autonomyTier,
-        blockedReason: finalStatus === "blocked_by_risk" ? treasurerResult.output.blockingReason : null,
+        reason: statusReason,
+        autonomyTier: effectiveTier,
+        blockedReason: finalStatus === "blocked_by_risk" ? blockingReason : null,
       });
 
       await completeAgentExecution({
@@ -515,6 +614,7 @@ export async function runDeliberationWorkflow(params: {
           recommendation: treasurerResult.output.recommendation,
           proposedAllocationUsd: treasurerResult.output.proposedAllocationUsd,
           swapQuoteStatus: treasurerResult.output.swapQuoteStatus,
+          policyDecision: policyEval?.decision ?? "BLOCKED",
           finalStatus,
         },
       });
@@ -529,6 +629,7 @@ export async function runDeliberationWorkflow(params: {
           modelId: treasurerResult.modelId,
           proposedAllocationUsd: treasurerResult.output.proposedAllocationUsd,
           swapQuoteStatus: treasurerResult.output.swapQuoteStatus,
+          policyDecision: policyEval?.decision ?? null,
           finalStatus,
         },
       });
@@ -536,6 +637,10 @@ export async function runDeliberationWorkflow(params: {
       return {
         proposal: updated,
         treasurerResult,
+        autonomyTier: effectiveTier,
+        policyEvaluation: policyEval,
+        policyAllowed: policyEval ? policyEval.decision !== "BLOCKED" : false,
+        policyViolations: policyEval?.violations ?? [],
         terminalStatus: finalStatus,
         stepCounter: stepOrder,
       };
@@ -589,6 +694,7 @@ export async function runDeliberationWorkflow(params: {
     autonomyTier: null,
     policyAllowed: false,
     policyViolations: [],
+    policyEvaluation: null,
     terminalStatus: "researching",
     failureMessage: null,
     stepCounter: baseStepOffset,
@@ -604,6 +710,7 @@ export async function runDeliberationWorkflow(params: {
     bundle,
     trace,
     terminalStatus: state.terminalStatus,
+    policyEvaluation: state.policyEvaluation,
   };
 }
 

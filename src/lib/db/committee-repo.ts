@@ -32,9 +32,12 @@ function buildFallbackOverview(
     committeeId: committee.id,
     version: 1,
     maxTradeSizeUsd: 150,
+    maxSingleTradePct: 20,
     maxTokenExposurePct: 25,
     minStablecoinReserveUsd: 100,
+    minLiquidityUsd: 0,
     maxSlippageBps: 150,
+    maxPriceAgeSeconds: 120,
     dailySpendingLimitUsd: 300,
     smallAutoLimitUsd: 25,
     mediumChairLimitUsd: 100,
@@ -51,7 +54,8 @@ function buildFallbackOverview(
         coingeckoId: "usd-coin",
       },
     ],
-    approvedRoutes: ["devnet-amm", "devnet-test-escrow"],
+    approvedRoutes: ["devnet-test-escrow", "devnet-amm"],
+    supportedNetworks: ["devnet"],
     createdBy: "BootstrapPolicyTemplate",
     changeReason: "Initial Milestone 1 policy template (Supabase not configured yet)",
     isActive: true,
@@ -59,9 +63,34 @@ function buildFallbackOverview(
   };
 
   const store = dataSource === "unconfigured_preview" ? getPreviewStore() : null;
+  const effectiveCommittee = store?.committeeOverride ?? committee;
+  const effectivePolicy =
+    store && store.policies.length > 0
+      ? store.policies.find((p) => p.isActive) ?? store.policies[0] ?? activePolicy
+      : activePolicy;
+  const effectiveMembers = store
+    ? (() => {
+        const list = [...store.members];
+        if (
+          env.bootstrapChairWallet &&
+          !list.some((m) => m.walletAddress === env.bootstrapChairWallet)
+        ) {
+          list.unshift({
+            id: "33333333-3333-4333-8333-333333333339",
+            committeeId: effectiveCommittee.id,
+            walletAddress: env.bootstrapChairWallet,
+            displayName: "Chair (Env Bootstrap)",
+            role: "chair" as const,
+            isActive: true,
+            createdAt: now,
+          });
+        }
+        return list;
+      })()
+    : [];
   const previewProposals = store
     ? store.proposals
-        .filter((p) => p.committeeId === committee.id)
+        .filter((p) => p.committeeId === effectiveCommittee.id)
         .slice(0, 10)
         .map((p): ProposalSummary => ({
           id: p.id,
@@ -80,32 +109,46 @@ function buildFallbackOverview(
         }))
     : [];
 
+  const previewTransactions = store
+    ? store.transactions.filter((tx) => tx.committeeId === effectiveCommittee.id).slice(0, 10)
+    : [];
+
   const activeProposalsCount = store
     ? store.proposals.filter(
         (p) =>
-          p.committeeId === committee.id &&
+          p.committeeId === effectiveCommittee.id &&
           !["executed", "rejected", "blocked_by_risk", "failed"].includes(p.status)
       ).length
     : 0;
 
   const pendingApprovalsCount = store
     ? store.proposals.filter(
-        (p) => p.committeeId === committee.id && p.status === "awaiting_approval"
+        (p) => p.committeeId === effectiveCommittee.id && p.status === "awaiting_approval"
       ).length
+    : 0;
+
+  const utcDayStart = new Date();
+  utcDayStart.setUTCHours(0, 0, 0, 0);
+  const executedTodayUsd = store
+    ? store.transactions
+        .filter((tx) => tx.committeeId === effectiveCommittee.id)
+        .filter((tx) => ["pending_signatures", "submitted", "confirmed"].includes(tx.status))
+        .filter((tx) => tx.createdAt >= utcDayStart.toISOString())
+        .reduce((sum, tx) => sum + tx.amountUsd, 0)
     : 0;
 
   return {
     dataSource,
-    committee,
-    members: [],
-    activePolicy,
+    committee: effectiveCommittee,
+    members: effectiveMembers,
+    activePolicy: effectivePolicy,
     stats: {
       activeProposals: activeProposalsCount,
       pendingApprovals: pendingApprovalsCount,
-      executedTodayUsd: 0,
+      executedTodayUsd,
     },
     recentProposals: previewProposals,
-    recentTransactions: [],
+    recentTransactions: previewTransactions,
   };
 }
 
@@ -135,15 +178,19 @@ interface PolicyRow {
   committee_id: string;
   version: number;
   max_trade_size_usd: number | string;
+  max_single_trade_pct?: number | string;
   max_token_exposure_pct: number | string;
   min_stablecoin_reserve_usd: number | string;
+  min_liquidity_usd?: number | string;
   max_slippage_bps: number;
+  max_price_age_seconds?: number;
   daily_spending_limit_usd: number | string;
   small_auto_limit_usd: number | string;
   medium_chair_limit_usd: number | string;
   auto_execution_enabled: boolean;
   approved_tokens: TreasuryPolicy["approvedTokens"];
   approved_routes: string[];
+  supported_networks?: string[];
   created_by: string;
   change_reason: string;
   is_active: boolean;
@@ -267,15 +314,19 @@ export async function getCommitteeOverview(): Promise<CommitteeOverview> {
         committeeId: policyRow.committee_id,
         version: policyRow.version,
         maxTradeSizeUsd: Number(policyRow.max_trade_size_usd),
+        maxSingleTradePct: Number(policyRow.max_single_trade_pct ?? 20),
         maxTokenExposurePct: Number(policyRow.max_token_exposure_pct),
         minStablecoinReserveUsd: Number(policyRow.min_stablecoin_reserve_usd),
+        minLiquidityUsd: Number(policyRow.min_liquidity_usd ?? 0),
         maxSlippageBps: policyRow.max_slippage_bps,
+        maxPriceAgeSeconds: policyRow.max_price_age_seconds ?? 120,
         dailySpendingLimitUsd: Number(policyRow.daily_spending_limit_usd),
         smallAutoLimitUsd: Number(policyRow.small_auto_limit_usd),
         mediumChairLimitUsd: Number(policyRow.medium_chair_limit_usd),
         autoExecutionEnabled: policyRow.auto_execution_enabled,
         approvedTokens: policyRow.approved_tokens ?? [],
         approvedRoutes: policyRow.approved_routes ?? [],
+        supportedNetworks: policyRow.supported_networks ?? ["devnet"],
         createdBy: policyRow.created_by,
         changeReason: policyRow.change_reason,
         isActive: policyRow.is_active,

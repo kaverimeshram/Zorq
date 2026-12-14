@@ -70,6 +70,22 @@ export async function inspectSolanaTokenOnDevnet(params: {
       };
     };
 
+    if (parsedData.parsed?.type !== "mint") {
+      return {
+        mintAddress: params.mintAddress,
+        mintExistsOnDevnet: false,
+        decimals: null,
+        totalSupplyUi: null,
+        top5HolderConcentrationPct: null,
+        largestAccountsCount: null,
+        dataStatus: "unavailable",
+        source: "solana_devnet_rpc",
+        endpointRef: "getParsedAccountInfo",
+        observedAt,
+        unavailableReason: "Devnet account is not an SPL Token mint.",
+      };
+    }
+
     const decimals = parsedData.parsed?.info?.decimals ?? null;
     const rawSupplyStr = parsedData.parsed?.info?.supply ?? null;
     const totalSupplyUi =

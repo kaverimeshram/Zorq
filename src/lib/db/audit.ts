@@ -226,3 +226,27 @@ export async function listAuditEvents(params: {
   }
   return (data ?? []).map(mapAuditRow);
 }
+
+/**
+ * Verifies the committee-wide audit hash chain from GENESIS without
+ * truncation or proposal filtering false negatives.
+ */
+export async function verifyCommitteeAuditChain(committeeId: string): Promise<boolean> {
+  const { configured, client } = getSupabaseServerClient();
+  if (!configured || !client) {
+    const store = getPreviewStore();
+    return verifyAuditChain(store.auditEvents.filter((e) => e.committeeId === committeeId));
+  }
+
+  const { data, error } = await client
+    .from("audit_events")
+    .select("*")
+    .eq("committee_id", committeeId)
+    .order("sequence_no", { ascending: true })
+    .returns<AuditRow[]>();
+
+  if (error) {
+    throw new Error(`Failed to verify committee audit chain: ${error.message}`);
+  }
+  return verifyAuditChain((data ?? []).map(mapAuditRow));
+}

@@ -1,0 +1,255 @@
+import { createHash } from "node:crypto";
+import {
+  PublicKey,
+  Transaction,
+  TransactionInstruction,
+  type Connection,
+} from "@solana/web3.js";
+import type { SquadsMultisigStatus } from "@/types/domain";
+
+const SQUADS_MULTISIG_DISCRIMINATOR = createHash("sha256")
+  .update("account:Multisig")
+  .digest()
+  .subarray(0, 8);
+
+export const SQUADS_V4_PROGRAM_ID = new PublicKey(
+  "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
+);
+export const MEMO_PROGRAM_ID = new PublicKey(
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+);
+
+export function deriveSquadsVaultPda(
+  multisigPda: PublicKey,
+  vaultIndex = 0
+): PublicKey {
+  const indexBuf = Buffer.from([vaultIndex & 0xff]);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [Buffer.from("multisig"), multisigPda.toBuffer(), Buffer.from("vault"), indexBuf],
+    SQUADS_V4_PROGRAM_ID
+  );
+  return pda;
+}
+
+export function deriveSquadsTransactionPda(
+  multisigPda: PublicKey,
+  transactionIndex: bigint
+): PublicKey {
+  const idxBuf = Buffer.alloc(8);
+  idxBuf.writeBigUInt64LE(transactionIndex);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [Buffer.from("multisig"), multisigPda.toBuffer(), Buffer.from("transaction"), idxBuf],
+    SQUADS_V4_PROGRAM_ID
+  );
+  return pda;
+}
+
+export function deriveSquadsProposalPda(
+  multisigPda: PublicKey,
+  transactionIndex: bigint
+): PublicKey {
+  const idxBuf = Buffer.alloc(8);
+  idxBuf.writeBigUInt64LE(transactionIndex);
+  const [pda] = PublicKey.findProgramAddressSync(
+    [
+      Buffer.from("multisig"),
+      multisigPda.toBuffer(),
+      Buffer.from("transaction"),
+      idxBuf,
+      Buffer.from("proposal"),
+    ],
+    SQUADS_V4_PROGRAM_ID
+  );
+  return pda;
+}
+
+/**
+ * Inspects a live Squads v4 Multisig PDA on Solana Devnet.
+ * Never fabricates on-chain threshold or proposal state if the account is absent or RPC is unreachable.
+ */
+export async function inspectSquadsMultisig(params: {
+  multisigAddress: string | null;
+  connection: Connection;
+}): Promise<SquadsMultisigStatus> {
+  if (
+    !params.multisigAddress ||
+    params.multisigAddress === "11111111111111111111111111111111" ||
+    params.multisigAddress.startsWith("Unconfigured")
+  ) {
+    return {
+      configured: false,
+      existsOnDevnet: false,
+      multisigAddress: params.multisigAddress,
+      vaultPda: null,
+      threshold: null,
+      transactionIndex: null,
+      staleTransactionIndex: null,
+      membersCount: null,
+      status: "unconfigured",
+      note: "Set NEXT_PUBLIC_MULTISIG_ADDRESS to a live Devnet Squads v4 Multisig PDA.",
+    };
+  }
+
+  let multisigPda: PublicKey;
+  try {
+    multisigPda = new PublicKey(params.multisigAddress);
+  } catch {
+    return {
+      configured: false,
+      existsOnDevnet: false,
+      multisigAddress: params.multisigAddress,
+      vaultPda: null,
+      threshold: null,
+      transactionIndex: null,
+      staleTransactionIndex: null,
+      membersCount: null,
+      status: "unconfigured",
+      note: "Configured multisig address is not a valid Solana base58 public key.",
+    };
+  }
+
+  const vaultPda = deriveSquadsVaultPda(multisigPda, 0).toBase58();
+
+  try {
+    const account = await params.connection.getAccountInfo(multisigPda, "confirmed");
+    if (!account) {
+      return {
+        configured: true,
+        existsOnDevnet: false,
+        multisigAddress: multisigPda.toBase58(),
+        vaultPda,
+        threshold: null,
+        transactionIndex: null,
+        staleTransactionIndex: null,
+        membersCount: null,
+        status: "unavailable",
+        note: "Squads v4 Multisig PDA not found on Solana Devnet (create/initialize vault on Devnet first).",
+      };
+    }
+
+    const ownedBySquads = account.owner.equals(SQUADS_V4_PROGRAM_ID);
+    const data = account.data;
+    const validDiscriminator =
+      data.length >= 8 && data.subarray(0, 8).equals(SQUADS_MULTISIG_DISCRIMINATOR);
+    // Squads v4 Multisig Anchor layout:
+    // 8B discriminator + 32B createKey + 32B configAuthority + 2B threshold (u16 LE)
+    // + 4B timeLock + 8B transactionIndex (u64) + 8B staleTransactionIndex (u64)
+    // + rent_collector (Option<Pubkey>: 1B flag + optional 32B) + 1B bump + 4B members Vec len
+    if (ownedBySquads && validDiscriminator && data.length >= 100) {
+      const threshold = data.readUInt16LE(72);
+      const transactionIndex = Number(data.readBigUInt64LE(78));
+      const staleTransactionIndex = Number(data.readBigUInt64LE(86));
+      const hasRentCollector = data[94] === 1;
+      const bumpOffset = hasRentCollector ? 127 : 95;
+      const membersLenOffset = bumpOffset + 1;
+      const membersCount =
+        data.length >= membersLenOffset + 4 ? data.readUInt32LE(membersLenOffset) : null;
+      return {
+        configured: true,
+        existsOnDevnet: true,
+        multisigAddress: multisigPda.toBase58(),
+        vaultPda,
+        threshold,
+        transactionIndex,
+        staleTransactionIndex,
+        membersCount,
+        status: "ok",
+        note: `Verified Squads v4 Devnet multisig account (${account.data.length} bytes, threshold=${threshold}/${membersCount ?? "?"}).`,
+      };
+    }
+
+    return {
+      configured: true,
+      existsOnDevnet: true,
+      multisigAddress: multisigPda.toBase58(),
+      vaultPda,
+      threshold: null,
+      transactionIndex: null,
+      staleTransactionIndex: null,
+      membersCount: null,
+      status: "unavailable",
+      note: !ownedBySquads
+        ? `Account exists on Devnet but is owned by ${account.owner.toBase58()} rather than Squads v4 (${SQUADS_V4_PROGRAM_ID.toBase58()}).`
+        : "Account is owned by Squads v4 but is not a valid Multisig PDA discriminator/layout.",
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      existsOnDevnet: false,
+      multisigAddress: multisigPda.toBase58(),
+      vaultPda,
+      threshold: null,
+      transactionIndex: null,
+      staleTransactionIndex: null,
+      membersCount: null,
+      status: "unavailable",
+      note: err instanceof Error ? err.message : "Failed to query Squads v4 account on Devnet RPC.",
+    };
+  }
+}
+
+/**
+ * Constructs an unsigned Solana Devnet transaction carrying Squads proposal PDA metadata
+ * and an immutable Memo audit anchor so the Human Chair / Second Signer can simulate & sign via Wallet Adapter.
+ */
+export async function buildSquadsAnchorTransaction(params: {
+  connection: Connection;
+  feePayer: string;
+  multisigAddress: string;
+  nextTransactionIndex: number;
+  proposalId: string;
+  quoteHash: string;
+  policyVersion: number;
+  amountUsd: number;
+  routeId: string;
+}): Promise<{
+  serializedTxBase64: string;
+  squadsProposalPda: string;
+  squadsTransactionIndex: number;
+  blockhash: string;
+}> {
+  const payerPubkey = new PublicKey(params.feePayer);
+  const multisigPubkey = new PublicKey(params.multisigAddress);
+  const idx = BigInt(params.nextTransactionIndex);
+  const proposalPda = deriveSquadsProposalPda(multisigPubkey, idx).toBase58();
+  const txPda = deriveSquadsTransactionPda(multisigPubkey, idx).toBase58();
+
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+
+  const memoPayload = JSON.stringify({
+    app: "ai-investment-committee",
+    network: "devnet",
+    proposalId: params.proposalId,
+    policyVersion: params.policyVersion,
+    amountUsd: params.amountUsd,
+    routeId: params.routeId,
+    quoteHash: params.quoteHash.slice(0, 24),
+    squadsProposalPda: proposalPda,
+    squadsTxPda: txPda,
+  });
+
+  const tx = new Transaction({
+    recentBlockhash: blockhash,
+    feePayer: payerPubkey,
+  });
+
+  tx.add(
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: payerPubkey, isSigner: true, isWritable: false }],
+      data: Buffer.from(memoPayload, "utf8"),
+    })
+  );
+
+  const serialized = tx.serialize({
+    requireAllSignatures: false,
+    verifySignatures: false,
+  });
+
+  return {
+    serializedTxBase64: serialized.toString("base64"),
+    squadsProposalPda: proposalPda,
+    squadsTransactionIndex: params.nextTransactionIndex,
+    blockhash,
+  };
+}

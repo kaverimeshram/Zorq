@@ -121,7 +121,9 @@ export async function runTreasurerAgent(params: {
       ? Number((boundedAllocationUsd / marketPriceUsd).toFixed(8))
       : null;
 
-  const approvedRoute = params.policy.approvedRoutes[0] ?? null;
+  const approvedRoute = params.policy.approvedRoutes.includes("devnet-test-escrow")
+    ? "devnet-test-escrow"
+    : params.policy.approvedRoutes[0] ?? null;
   const routeId = approvedRoute ?? "unapproved:no_policy_routes";
   const blockingReasons: string[] = [];
   if (!approvedRoute) {

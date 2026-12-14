@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   PublicEnvShape,
   devnetRpcUrlSchema,
+  optionalPubkeySchema,
   parsePublicEnv,
   rawPublicInput,
   type PublicEnv,
@@ -46,6 +47,9 @@ const ServerEnvSchema = z.object({
   analystModelId: optionalNonEmptyString,
   riskModelId: optionalNonEmptyString,
   treasurerModelId: optionalNonEmptyString,
+  devnetSmallExecutorSecret: optionalNonEmptyString,
+  devnetEscrowRecipient: optionalPubkeySchema,
+  bootstrapChairWallet: optionalPubkeySchema,
 });
 
 export type { PublicEnv };
@@ -78,5 +82,8 @@ export function parseServerEnv(env: Record<string, string | undefined> = process
     analystModelId: env.ANALYST_MODEL_ID,
     riskModelId: env.RISK_MODEL_ID,
     treasurerModelId: env.TREASURER_MODEL_ID,
+    devnetSmallExecutorSecret: env.DEVNET_SMALL_EXECUTOR_SECRET,
+    devnetEscrowRecipient: env.DEVNET_ESCROW_RECIPIENT,
+    bootstrapChairWallet: env.BOOTSTRAP_CHAIR_WALLET,
   });
 }

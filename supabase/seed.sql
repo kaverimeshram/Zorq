@@ -77,7 +77,7 @@ insert into treasury_policies (
   100.00,
   false,
   '[{"symbol":"SOL","mint":"So11111111111111111111111111111111111111112","coingeckoId":"solana"},{"symbol":"tUSDC","mint":"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU","coingeckoId":"usd-coin"}]'::jsonb,
-  '["devnet-amm","devnet-test-escrow"]'::jsonb,
+  '["devnet-test-escrow","devnet-amm"]'::jsonb,
   '{"small":{"maxUsd":25,"requiresHuman":false},"medium":{"maxUsd":100,"requiresSigners":1},"large":{"requiresSigners":2}}'::jsonb,
   'ChairDevnetBootstrap11111111111111111111111',
   'Initial Milestone 1 committee policy',

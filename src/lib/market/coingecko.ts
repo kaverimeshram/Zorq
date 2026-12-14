@@ -4,6 +4,7 @@ import {
   CoinDetailResponseSchema,
   CoinsMarketsResponseSchema,
   MarketChartResponseSchema,
+  SearchResponseSchema,
   SimplePriceResponseSchema,
   TrendingResponseSchema,
   type CoinDetail,
@@ -11,6 +12,7 @@ import {
   type MarketCoin,
   type MarketDataError,
   type MarketFetchResult,
+  type SearchCoinItem,
   type SimplePriceMap,
 } from "@/lib/schemas/market";
 import type { DataStatus } from "@/types/domain";
@@ -396,6 +398,44 @@ export class CoinGeckoClient {
       ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
       forceRefresh,
     });
+  }
+
+  async searchCoins(
+    query: string,
+    forceRefresh = false
+  ): Promise<MarketFetchResult<SearchCoinItem[]>> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      return {
+        status: "unavailable",
+        data: null,
+        source: "coingecko",
+        endpointRef: "/api/v3/search",
+        assetId: trimmed,
+        observedAt: new Date(this.now()).toISOString(),
+        cached: false,
+        error: {
+          code: "SCHEMA_VALIDATION_FAILED",
+          message: "Search query must not be empty",
+        },
+      };
+    }
+
+    const encoded = encodeURIComponent(trimmed);
+    const res = await this.requestWithSchema({
+      cacheKey: `search:${trimmed.toLowerCase()}`,
+      pathAndQuery: `/search?query=${encoded}`,
+      endpointRef: "/api/v3/search",
+      assetId: trimmed,
+      schema: SearchResponseSchema,
+      ttlMs: DEFAULT_MARKET_CACHE_TTL_MS,
+      forceRefresh,
+    });
+
+    if (res.status !== "available" || !res.data) {
+      return { ...res, data: null };
+    }
+    return { ...res, data: res.data.coins };
   }
 
   async getSimplePrice(

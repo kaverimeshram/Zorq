@@ -1,4 +1,4 @@
-import type { Connection } from "@solana/web3.js";
+import { PublicKey, type Connection } from "@solana/web3.js";
 import {
   generateValidatedJsonWithRepair,
   type StructuredModelInvoker,
@@ -115,10 +115,22 @@ export async function runAnalystAgent(params: {
     params.coingecko.getMarketChart(coingeckoId, 30, params.forceRefresh),
   ]);
 
-  const discoveredMint =
+  const rawDiscoveredMint =
     detailRes.status === "available" && detailRes.data?.platforms?.solana
       ? detailRes.data.platforms.solana.trim() || null
       : null;
+
+  let discoveredMint: string | null = null;
+  if (rawDiscoveredMint) {
+    try {
+      const pk = new PublicKey(rawDiscoveredMint);
+      if (pk.toBase58() !== "11111111111111111111111111111111") {
+        discoveredMint = pk.toBase58();
+      }
+    } catch {
+      discoveredMint = null;
+    }
+  }
 
   const effectiveMint =
     !params.proposal.tokenAddress.startsWith("unavailable:")

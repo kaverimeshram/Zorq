@@ -3,6 +3,22 @@ import { parseServerEnv } from "@/lib/config/env";
 import type { ApprovedTokenConfig, TokenBalance, TreasurySnapshot, VaultSnapshot } from "@/types/domain";
 
 const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+export const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+
+export function sanitizeRpcErrorMessage(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  return raw.replace(/(https?:\/\/[^\s?#]+)\?[^\s#]+/gi, "$1?[redacted]");
+}
+
+export async function verifyDevnetGenesisHash(connection: Connection): Promise<boolean> {
+  try {
+    const hash = await connection.getGenesisHash();
+    return hash === DEVNET_GENESIS_HASH;
+  } catch {
+    return false;
+  }
+}
 
 export function createDevnetConnection(rpcUrl?: string): Connection {
   const env = parseServerEnv();
@@ -18,7 +34,7 @@ export async function checkSolanaRpcHealth(connection: Connection): Promise<{ ok
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Unknown Solana RPC error",
+      error: sanitizeRpcErrorMessage(error, "Unknown Solana RPC error"),
     };
   }
 }
@@ -39,7 +55,8 @@ export async function inspectDevnetVault(
   label: string,
   address: string | null,
   knownTokens: ApprovedTokenConfig[],
-  stablecoinMint: string
+  stablecoinMint: string,
+  usdPricesByCoingeckoId?: Record<string, number>
 ): Promise<VaultSnapshot> {
   if (!isValidPubkey(address)) {
     return {
@@ -61,12 +78,24 @@ export async function inspectDevnetVault(
     ]);
 
     const symbolByMint = new Map<string, string>();
+    const cgIdByMint = new Map<string, string>();
     for (const token of knownTokens) {
       symbolByMint.set(token.mint, token.symbol);
+      cgIdByMint.set(token.mint, token.coingeckoId);
     }
     if (!symbolByMint.has(stablecoinMint)) {
       symbolByMint.set(stablecoinMint, "tUSDC");
     }
+
+    const resolveTokenPrice = (mint: string): { usdValue: number | null; status: "available" | "unavailable" } => {
+      if (mint === stablecoinMint) return { usdValue: 1, status: "available" };
+      const cgId = cgIdByMint.get(mint);
+      const px = cgId ? usdPricesByCoingeckoId?.[cgId] : undefined;
+      if (typeof px === "number" && px > 0) {
+        return { usdValue: px, status: "available" };
+      }
+      return { usdValue: null, status: "unavailable" };
+    };
 
     const byMint = new Map<string, TokenBalance>();
     for (const account of tokenAccounts.value) {
@@ -79,30 +108,45 @@ export async function inspectDevnetVault(
       const mint = parsed.info?.mint ?? "unknown";
       const amount = parsed.info?.tokenAmount?.uiAmount ?? 0;
       const decimals = parsed.info?.tokenAmount?.decimals ?? 0;
-      const isTestStablecoin = mint === stablecoinMint;
+      const unitPrice = resolveTokenPrice(mint);
 
       const existing = byMint.get(mint);
       if (existing) {
         const nextAmount = existing.amount + amount;
         existing.amount = nextAmount;
-        existing.usdValue = isTestStablecoin ? nextAmount : null;
+        existing.usdValue = unitPrice.usdValue !== null ? nextAmount * unitPrice.usdValue : null;
       } else {
         byMint.set(mint, {
           mint,
           symbol: symbolByMint.get(mint) ?? `${mint.slice(0, 4)}...${mint.slice(-4)}`,
           amount,
           decimals,
-          // Only stablecoin peg is known 1:1 without CoinGecko feed (CoinGecko integration lands in Milestone 2)
-          usdValue: isTestStablecoin ? amount : null,
-          priceStatus: isTestStablecoin ? "available" : "unavailable",
+          usdValue: unitPrice.usdValue !== null ? amount * unitPrice.usdValue : null,
+          priceStatus: unitPrice.status,
+        });
+      }
+    }
+
+    const solBalance = lamports / LAMPORTS_PER_SOL;
+    const solCgPrice = usdPricesByCoingeckoId?.["solana"];
+    if (typeof solCgPrice === "number" && solCgPrice > 0 && solBalance > 0) {
+      const existingWrapped = byMint.get(WRAPPED_SOL_MINT);
+      if (!existingWrapped) {
+        byMint.set(WRAPPED_SOL_MINT, {
+          mint: WRAPPED_SOL_MINT,
+          symbol: "SOL",
+          amount: solBalance,
+          decimals: 9,
+          usdValue: solBalance * solCgPrice,
+          priceStatus: "available",
         });
       }
     }
 
     const tokens: TokenBalance[] = Array.from(byMint.values());
 
-    const stablecoinUsd = tokens
-      .filter((t) => t.mint === stablecoinMint && t.usdValue !== null)
+    const totalUsd = tokens
+      .filter((t) => t.usdValue !== null)
       .reduce((sum, t) => sum + (t.usdValue ?? 0), 0);
 
     return {
@@ -110,9 +154,9 @@ export async function inspectDevnetVault(
       address,
       configured: true,
       rpcStatus: "ok",
-      solBalance: lamports / LAMPORTS_PER_SOL,
+      solBalance,
       tokens,
-      totalUsd: stablecoinUsd,
+      totalUsd,
     };
   } catch (error) {
     return {
@@ -120,7 +164,7 @@ export async function inspectDevnetVault(
       address,
       configured: true,
       rpcStatus: "error",
-      errorMessage: error instanceof Error ? error.message : "Failed to inspect Devnet account",
+      errorMessage: sanitizeRpcErrorMessage(error, "Failed to inspect Devnet account"),
       solBalance: null,
       tokens: [],
       totalUsd: null,
@@ -134,6 +178,7 @@ export async function fetchTreasurySnapshot(params: {
   stablecoinMint: string;
   knownTokens: ApprovedTokenConfig[];
   connection?: Connection;
+  usdPricesByCoingeckoId?: Record<string, number>;
 }): Promise<TreasurySnapshot> {
   const connection = params.connection ?? createDevnetConnection();
 
@@ -143,14 +188,16 @@ export async function fetchTreasurySnapshot(params: {
       "Shared Squads Multisig Vault",
       params.multisigVaultAddress,
       params.knownTokens,
-      params.stablecoinMint
+      params.stablecoinMint,
+      params.usdPricesByCoingeckoId
     ),
     inspectDevnetVault(
       connection,
       "Restricted Small-Trade Execution Account",
       params.restrictedExecutorAddress,
       params.knownTokens,
-      params.stablecoinMint
+      params.stablecoinMint,
+      params.usdPricesByCoingeckoId
     ),
   ]);
 
