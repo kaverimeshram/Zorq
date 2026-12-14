@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { healthCacheHeaders } from "@/lib/http/cache";
 import { parseServerEnv } from "@/lib/config/env";
 import { inspectIntegrationReadiness } from "@/lib/config/startup-diagnostics";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
@@ -57,7 +58,10 @@ export async function GET(): Promise<
       checkedAt: new Date().toISOString(),
     };
 
-    return NextResponse.json(payload, { status: payload.ok ? 200 : 503 });
+    return NextResponse.json(payload, {
+      status: payload.ok ? 200 : 503,
+      headers: healthCacheHeaders(payload.ok),
+    });
   } catch (error) {
     return NextResponse.json(
       {

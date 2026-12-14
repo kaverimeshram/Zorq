@@ -13,6 +13,7 @@ import {
   evaluateFreshness,
   type CoinGeckoClient,
 } from "@/lib/market/coingecko";
+import { getJupiterMainnetQuote, type JupiterMainnetQuote } from "@/lib/market/jupiter";
 import { TreasurerOutputSchema, type TreasurerOutput } from "@/lib/schemas/agents";
 import type {
   AgentReport,
@@ -120,6 +121,48 @@ export async function runTreasurerAgent(params: {
     ).toFixed(2)
   );
 
+  const jupiter: JupiterMainnetQuote | null =
+    params.proposal.tokenAddress && boundedAllocationUsd > 0
+      ? await getJupiterMainnetQuote({
+          outputMint: params.proposal.tokenAddress,
+          inputUsd: boundedAllocationUsd,
+          slippageBps: params.policy.maxSlippageBps,
+        })
+      : null;
+  const jupiterImpactBps =
+    jupiter?.effectivePriceUsd && marketPriceUsd
+      ? Math.round(((jupiter.effectivePriceUsd - marketPriceUsd) / marketPriceUsd) * 10_000)
+      : null;
+  const jupiterEvidence = jupiter
+    ? (
+        await insertEvidenceSnapshots([
+          {
+            proposalId: params.proposal.id,
+            agentType: "treasurer",
+            metricName: "jupiter_mainnet_fill_price_usd",
+            metricValue: jupiter.effectivePriceUsd,
+            metricUnit: "USD",
+            dataStatus: jupiter.status,
+            source: "jupiter",
+            endpointRef: "lite-api.jup.ag/swap/v1/quote (mainnet, read-only)",
+            rawPayload: {
+              inputUsdc: jupiter.inputUsd,
+              outAmount: jupiter.outAmountUi,
+              routeLabels: jupiter.routeLabels,
+              contextSlot: jupiter.contextSlot,
+              priceVsCoingeckoBps: jupiterImpactBps,
+              error: jupiter.error,
+            },
+            observedAt: jupiter.observedAt,
+          },
+        ])
+      )[0] ?? null
+    : null;
+  const jupiterLine =
+    jupiter?.status === "available"
+      ? `Jupiter mainnet route (${jupiter.routeLabels.join(" → ") || "direct"}) would fill $${boundedAllocationUsd.toFixed(2)} at $${jupiter.effectivePriceUsd!.toPrecision(6)} per token${jupiterImpactBps !== null ? `, ${jupiterImpactBps} bps vs CoinGecko spot` : ""}. Reference only: Devnet execution pays the escrow.`
+      : `Jupiter mainnet quote unavailable (${jupiter?.error ?? "no token mint"}).`;
+
   const estimatedTokenQuantity =
     marketPriceUsd !== null && marketPriceUsd > 0 && boundedAllocationUsd > 0
       ? Number((boundedAllocationUsd / marketPriceUsd).toFixed(8))
@@ -153,22 +196,23 @@ export async function runTreasurerAgent(params: {
     marketReferencePriceUsd: marketPriceUsd,
     marketPriceObservedAt: marketPriceUsd !== null ? effectiveObservedIso : null,
     swapQuoteStatus: "unavailable",
-    quoteSource: "coingecko_spot_only (swap_quote_unavailable_in_m2)",
+    quoteSource:
+      jupiter?.status === "available"
+        ? "coingecko_spot + jupiter_mainnet_reference"
+        : "coingecko_spot_only",
     routeId,
     expectedSlippageBps: null,
     slippageWithinPolicy: null,
     executionAssumptions: [
-      `Milestone 2 preparation only: no Solana transaction built, signed, or executed.`,
-      `Estimated token size uses CoinGecko spot reference ($${
-        marketPriceUsd ?? "unavailable"
-      }) minus zero fabricated DEX pool slippage.`,
-      `On-chain Devnet swap quote marked unavailable until Milestone 4 ExecutionRouteProvider integration.`,
+      `Treasurer only sizes the trade; execution happens later through Squads after policy and signers.`,
+      `Estimated token size uses CoinGecko spot reference ($${marketPriceUsd ?? "unavailable"}).`,
+      jupiterLine,
     ],
     checksSummary: [
       `Spot price status: ${freshness} (observedAt ${effectiveObservedIso})`,
       `Policy trade cap check: $${boundedAllocationUsd.toFixed(2)} <= maxTradeSizeUsd $${params.policy.maxTradeSizeUsd.toFixed(2)}`,
-      `Swap quote availability: unavailable (explicitly recorded, never fabricated)`,
-      `Execution guard: Milestone 2 non-executing preparation mode`,
+      `Devnet swap quote: unavailable (Devnet has no liquid pool; never fabricated)`,
+      jupiterLine,
     ],
     blockingReason: blockingReasons.length > 0 ? blockingReasons.join(" ") : null,
     executionStatusNote: "PREPARATION_ONLY_NO_M2_EXECUTION",
@@ -212,6 +256,7 @@ export async function runTreasurerAgent(params: {
     marketReferencePriceUsd: deterministicTreasurerOutput.marketReferencePriceUsd,
     marketPriceObservedAt: deterministicTreasurerOutput.marketPriceObservedAt,
     quoteSource: deterministicTreasurerOutput.quoteSource,
+    executionAssumptions: deterministicTreasurerOutput.executionAssumptions,
     routeId: params.policy.approvedRoutes.includes(generated.data.routeId)
       ? generated.data.routeId
       : deterministicTreasurerOutput.routeId,
@@ -237,7 +282,7 @@ export async function runTreasurerAgent(params: {
       2
     )} non-executing allocation via route ${finalOutput.routeId}; swap quote status=${finalOutput.swapQuoteStatus}.`,
     reasoning: finalOutput as unknown as Record<string, unknown>,
-    evidenceIds: [spotEvidence.id],
+    evidenceIds: jupiterEvidence ? [spotEvidence.id, jupiterEvidence.id] : [spotEvidence.id],
   });
 
   const treasurerProposal = await upsertTreasurerProposal({

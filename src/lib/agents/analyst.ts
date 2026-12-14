@@ -6,6 +6,7 @@ import {
 } from "@/lib/agents/llm";
 import { insertAgentReport, insertEvidenceSnapshots } from "@/lib/db/intelligence-repo";
 import type { CoinGeckoClient } from "@/lib/market/coingecko";
+import { describeSecuritySignals, summarizeOnchainToken } from "@/lib/market/onchain";
 import { inspectSolanaTokenOnDevnet } from "@/lib/market/solana-token";
 import {
   AnalystOutputSchema,
@@ -141,12 +142,22 @@ export async function runAnalystAgent(params: {
       ? params.proposal.tokenAddress
       : discoveredMint;
 
-  const solanaInspection = effectiveMint
-    ? await inspectSolanaTokenOnDevnet({
-        mintAddress: effectiveMint,
-        connection: params.connection,
-      })
-    : null;
+  const [solanaInspection, onchainDataRes, onchainInfoRes] = effectiveMint
+    ? await Promise.all([
+        inspectSolanaTokenOnDevnet({
+          mintAddress: effectiveMint,
+          connection: params.connection,
+        }),
+        params.coingecko.getOnchainTokenData(effectiveMint, params.forceRefresh),
+        params.coingecko.getOnchainTokenInfo(effectiveMint, params.forceRefresh),
+      ])
+    : [null, null, null];
+  const onchainInfoAvailable = onchainInfoRes?.status === "available";
+  const onchain = summarizeOnchainToken(
+    onchainDataRes?.status === "available" ? onchainDataRes.data : null,
+    onchainInfoAvailable ? onchainInfoRes.data : null
+  );
+  const noMintError = { message: "No verified Solana mint address available for CoinGecko onchain lookup." };
 
   const marketData = detailRes.data?.market_data;
   const spotPriceUsd = marketData?.current_price?.usd ?? null;
@@ -160,6 +171,7 @@ export async function runAnalystAgent(params: {
       !t.is_anomaly &&
       !t.is_stale &&
       typeof t.bid_ask_spread_percentage === "number" &&
+      t.bid_ask_spread_percentage >= 0 &&
       typeof t.converted_volume?.usd === "number"
   );
 
@@ -282,6 +294,62 @@ export async function runAnalystAgent(params: {
       },
       observedAt: solanaInspection?.observedAt ?? new Date().toISOString(),
     },
+    {
+      proposalId: params.proposal.id,
+      agentType: "analyst",
+      metricName: "onchain_liquidity_usd",
+      metricValue: onchain.liquidityUsd,
+      metricUnit: "USD",
+      dataStatus: onchain.liquidityUsd !== null ? "available" : "unavailable",
+      source: "coingecko",
+      endpointRef: onchainDataRes?.endpointRef ?? "/api/v3/onchain/networks/solana/tokens/{address}",
+      rawPayload: {
+        mintAddress: effectiveMint ?? null,
+        priceUsd: onchain.priceUsd,
+        volume24hUsd: onchain.volume24hUsd,
+        fdvUsd: onchain.fdvUsd,
+        topPools: onchain.topPools,
+        error: effectiveMint ? (onchainDataRes?.error ?? null) : noMintError,
+      },
+      observedAt: onchainDataRes?.observedAt ?? new Date().toISOString(),
+    },
+    {
+      proposalId: params.proposal.id,
+      agentType: "analyst",
+      metricName: "onchain_top10_holder_pct",
+      metricValue: onchain.top10HolderPct,
+      metricUnit: "pct",
+      dataStatus: onchain.top10HolderPct !== null ? "available" : "unavailable",
+      source: "coingecko",
+      endpointRef: onchainInfoRes?.endpointRef ?? "/api/v3/onchain/networks/solana/tokens/{address}/info",
+      rawPayload: {
+        mintAddress: effectiveMint ?? null,
+        holderCount: onchain.holderCount,
+        distribution: onchain.holderDistribution,
+        error: effectiveMint ? (onchainInfoRes?.error ?? null) : noMintError,
+      },
+      observedAt: onchainInfoRes?.observedAt ?? new Date().toISOString(),
+    },
+    {
+      proposalId: params.proposal.id,
+      agentType: "analyst",
+      metricName: "onchain_token_security",
+      metricValue: onchain.gtScore,
+      metricUnit: "gt_score",
+      dataStatus: onchainInfoAvailable ? "available" : "unavailable",
+      source: "coingecko",
+      endpointRef: onchainInfoRes?.endpointRef ?? "/api/v3/onchain/networks/solana/tokens/{address}/info",
+      rawPayload: {
+        mintAddress: effectiveMint ?? null,
+        mintAuthority: onchain.mintAuthority,
+        freezeAuthority: onchain.freezeAuthority,
+        isHoneypot: onchain.isHoneypot,
+        gtVerified: onchain.gtVerified,
+        developerHoldingPct: onchain.developerHoldingPct,
+        error: effectiveMint ? (onchainInfoRes?.error ?? null) : noMintError,
+      },
+      observedAt: onchainInfoRes?.observedAt ?? new Date().toISOString(),
+    },
   ]);
 
   const byMetric = new Map(evidenceSnapshots.map((s) => [s.metricName, s]));
@@ -291,6 +359,8 @@ export async function runAnalystAgent(params: {
   const spreadSnap = byMetric.get("avg_ticker_spread_bps")!;
   const ddSnap = byMetric.get("historical_30d_max_drawdown_pct")!;
   const holderSnap = byMetric.get("devnet_top5_holder_concentration_pct")!;
+  const liquiditySnap = byMetric.get("onchain_liquidity_usd")!;
+  const onchainHolderSnap = byMetric.get("onchain_top10_holder_pct")!;
 
   const buildDeterministicAnalystOutput = (): AnalystOutput => {
     const unavailableDataFields: string[] = [];
@@ -299,10 +369,21 @@ export async function runAnalystAgent(params: {
     if (volume24hUsd === null) unavailableDataFields.push("volume_24h_usd");
     if (avgSpreadBps === null) unavailableDataFields.push("exchange_liquidity_spread_bps");
     if (hist.maxDrawdownPct === null) unavailableDataFields.push("historical_30d_price_chart");
-    if (!solanaInspection || solanaInspection.dataStatus !== "available") {
+    if (solanaInspection?.dataStatus !== "available" && onchain.top10HolderPct === null) {
       unavailableDataFields.push("holder_concentration_pct");
     }
+    if (onchain.liquidityUsd === null) unavailableDataFields.push("onchain_dex_liquidity_usd");
+    if (!onchainInfoAvailable) unavailableDataFields.push("token_security_flags");
     unavailableDataFields.push("smart_contract_security_audit");
+
+    const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const topPool = onchain.topPools[0];
+    const onchainLiquiditySentence =
+      onchain.liquidityUsd !== null
+        ? ` Solana DEX liquidity (CoinGecko onchain) totals ${usd(onchain.liquidityUsd)}${
+            topPool?.reserveUsd != null ? `; deepest pool ${topPool.name ?? topPool.address} holds ${usd(topPool.reserveUsd)}` : ""
+          }.`
+        : "";
 
     const turnoverPct =
       marketCapUsd && marketCapUsd > 0 && volume24hUsd !== null
@@ -360,6 +441,20 @@ export async function runAnalystAgent(params: {
           ? `Top 5 Solana Devnet accounts hold ${solanaInspection.top5HolderConcentrationPct}% of supply.`
           : `Solana Devnet holder concentration is unavailable (${solanaInspection?.unavailableReason ?? "no verified Devnet mint"}).`
       ),
+      claimFromSnapshot(
+        liquiditySnap,
+        onchain.liquidityUsd !== null
+          ? `${params.proposal.tokenSymbol} has ${usd(onchain.liquidityUsd)} of Solana DEX liquidity across its pools (CoinGecko onchain).`
+          : `Solana DEX liquidity for ${params.proposal.tokenSymbol} is unavailable from CoinGecko onchain data.`
+      ),
+      claimFromSnapshot(
+        onchainHolderSnap,
+        onchain.top10HolderPct !== null
+          ? `Top 10 Solana holders control ${onchain.top10HolderPct}% of supply${
+              onchain.holderCount !== null ? ` across ${onchain.holderCount.toLocaleString("en-US")} holders` : ""
+            } (CoinGecko onchain).`
+          : `Solana holder distribution for ${params.proposal.tokenSymbol} is unavailable from CoinGecko onchain data.`
+      ),
     ];
 
     return {
@@ -381,24 +476,32 @@ export async function runAnalystAgent(params: {
         }; 24h change is ${change24hPct !== null ? `${change24hPct.toFixed(2)}%` : "unavailable"}; ` +
         `volume/mcap turnover is ${turnoverPct !== null ? `${turnoverPct.toFixed(2)}%` : "unavailable"}.`,
       liquidityAssessment:
-        avgSpreadBps !== null
+        (avgSpreadBps !== null
           ? `Across ${usableTickers.length} non-stale CoinGecko tickers, average bid-ask spread is ${avgSpreadBps} bps and top-5 reported venue volume totals $${(
               tickerDepthProxyUsd ?? 0
             ).toLocaleString("en-US")}. Note: Mainnet/CEX ticker volume does not guarantee Solana Devnet AMM pool depth.`
-          : `Exchange ticker bid-ask spread and orderbook liquidity metrics are unavailable from CoinGecko for this asset.`,
+          : `Exchange ticker bid-ask spread and orderbook liquidity metrics are unavailable from CoinGecko for this asset.`) + onchainLiquiditySentence,
       holderConcentrationStatus:
-        solanaInspection?.dataStatus === "available" ? "available" : "unavailable",
+        solanaInspection?.dataStatus === "available" || onchain.top10HolderPct !== null
+          ? "available"
+          : "unavailable",
       holderConcentrationNotes:
-        solanaInspection?.dataStatus === "available"
+        onchain.top10HolderPct !== null
+          ? `CoinGecko onchain: top 10 holders control ${onchain.top10HolderPct}% of supply${
+              onchain.holderCount !== null ? ` across ${onchain.holderCount.toLocaleString("en-US")} holders` : ""
+            }.`
+          : solanaInspection?.dataStatus === "available"
           ? `Devnet SPL supply=${solanaInspection.totalSupplyUi?.toLocaleString("en-US")} across ${solanaInspection.largestAccountsCount} top accounts; top-5 concentration=${solanaInspection.top5HolderConcentrationPct}%.`
           : `Holder concentration unavailable: ${
               solanaInspection?.unavailableReason ??
               "CoinGecko does not report on-chain SPL holder distribution and no verified Devnet mint supply was found."
             }`,
-      securityInfoStatus: "unavailable",
-      securitySignals: [
-        "Automated CoinGecko detail payload does not verify Solana mint/freeze authorities or third-party smart-contract audits; marked unavailable.",
-      ],
+      securityInfoStatus: onchainInfoAvailable ? "available" : "unavailable",
+      securitySignals: onchainInfoAvailable
+        ? describeSecuritySignals(onchain)
+        : [
+            "CoinGecko onchain token info was unavailable; mint/freeze authority and honeypot status are unverified.",
+          ],
       unavailableDataFields,
       citedClaims,
     };

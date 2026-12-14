@@ -10,6 +10,7 @@ import {
   getDailySpentUsd,
   getTransactionById,
   markTransactionBroadcast,
+  replacePreparedTransactionPayload,
   updateTransactionSimulation,
 } from "@/lib/db/governance-repo";
 import {
@@ -32,7 +33,13 @@ import {
   type SimulationOutcome,
 } from "@/lib/solana/executor";
 import { fetchVerifiedExecutionQuote, type RouteQuoteVerification } from "@/lib/solana/quotes";
-import { buildSquadsAnchorTransaction, inspectSquadsMultisig } from "@/lib/solana/squads";
+import {
+  buildSquadsAnchorTransaction,
+  buildSquadsSpendingLimitTransferTransaction,
+  buildSquadsApproveAndExecuteTransaction,
+  buildSquadsVaultTransferTransaction,
+  inspectSquadsMultisig,
+} from "@/lib/solana/squads";
 import type {
   PolicyEvaluationResult,
   SquadsMultisigStatus,
@@ -356,6 +363,54 @@ export async function prepareProposalTransaction(params: {
       );
     }
     const env = parseServerEnv();
+    const mandateStablecoin = snapshot.multisigVault.tokens.find(
+      (t) => t.mint === overview.committee.baseStablecoinMint
+    );
+    const mandateAmountRaw = quote.inputAmountRaw ? BigInt(quote.inputAmountRaw) : null;
+    const mandateMultisig = squadsStatus.multisigAddress;
+    if (
+      env.squadsSpendingLimitAddress &&
+      env.devnetEscrowRecipient &&
+      mandateMultisig &&
+      squadsStatus.existsOnDevnet &&
+      mandateStablecoin &&
+      mandateAmountRaw !== null &&
+      mandateAmountRaw > 0n
+    ) {
+      if (
+        executorKeypair.publicKey.toBase58() === overview.committee.treasuryAddress ||
+        (overview.committee.restrictedExecutorAddress &&
+          executorKeypair.publicKey.toBase58() !== overview.committee.restrictedExecutorAddress)
+      ) {
+        throw new ExecutionServiceError(
+          422,
+          "ERR_POLICY_VIOLATION",
+          "Restricted executor keypair violates separation or configured committee address invariant."
+        );
+      }
+      try {
+        const built = await buildSquadsSpendingLimitTransferTransaction({
+          connection,
+          executorKeypair,
+          multisigAddress: mandateMultisig,
+          spendingLimitAddress: env.squadsSpendingLimitAddress,
+          stablecoinMint: overview.committee.baseStablecoinMint,
+          stablecoinDecimals: mandateStablecoin.decimals,
+          recipientOwner: env.devnetEscrowRecipient,
+          amountRaw: mandateAmountRaw,
+          proposalId: bundle.proposal.id,
+          quoteHash: quote.quoteHash,
+        });
+        serializedTxBase64 = built.serializedTxBase64;
+        squadsTxStatus = "spending_limit_prepared";
+      } catch (err) {
+        throw new ExecutionServiceError(
+          422,
+          "ERR_POLICY_VIOLATION",
+          `Agent mandate refused on chain rules: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    } else {
     const built = await buildRestrictedSmallTradeTransaction({
       connection,
       executorKeypair,
@@ -369,6 +424,7 @@ export async function prepareProposalTransaction(params: {
       routeId: quote.routeId,
     });
     serializedTxBase64 = built.serializedTxBase64;
+    }
   } else {
     const feePayer = params.feePayer ?? params.actor;
     const targetMultisig =
@@ -376,24 +432,110 @@ export async function prepareProposalTransaction(params: {
         ? squadsStatus.multisigAddress
         : overview.committee.treasuryAddress;
     const nextIdx = (squadsStatus.transactionIndex ?? 0) + 1;
+    const escrowRecipient = parseServerEnv().devnetEscrowRecipient;
+    const vaultStablecoin = snapshot.multisigVault.tokens.find(
+      (t) => t.mint === overview.committee.baseStablecoinMint
+    );
+    const inputAmountRaw = quote.inputAmountRaw ? BigInt(quote.inputAmountRaw) : null;
+    const canExecuteVaultTransfer =
+      squadsStatus.existsOnDevnet &&
+      Boolean(escrowRecipient) &&
+      vaultStablecoin !== undefined &&
+      inputAmountRaw !== null &&
+      inputAmountRaw > 0n &&
+      vaultStablecoin.amount >= amountUsd;
+    const threshold = squadsStatus.threshold ?? 1;
+    const chairLimitAddress = parseServerEnv().squadsChairSpendingLimitAddress;
+    const awaitingSecond = bundle.transactions.find(
+      (t) => t.status === "pending_signatures" && t.squadsTxStatus === "awaiting_second_approval"
+    );
 
-    const built = await buildSquadsAnchorTransaction({
-      connection,
-      feePayer,
-      multisigAddress: targetMultisig,
-      nextTransactionIndex: nextIdx,
-      proposalId: bundle.proposal.id,
-      quoteHash: quote.quoteHash,
-      policyVersion: policy.version,
-      amountUsd,
-      routeId: quote.routeId,
-    });
-    serializedTxBase64 = built.serializedTxBase64;
-    squadsProposalPda = built.squadsProposalPda;
-    squadsTransactionIndex = built.squadsTransactionIndex;
-    squadsTxStatus = squadsStatus.existsOnDevnet
-      ? "anchor_prepared_for_multisig"
-      : "squads_unconfigured_anchor_prepared";
+    if (awaitingSecond) {
+      if (awaitingSecond.squadsTransactionIndex == null) {
+        throw new ExecutionServiceError(409, "ERR_INVALID_STATE", "Open Squads proposal has no transaction index.");
+      }
+      const built = await buildSquadsApproveAndExecuteTransaction({
+        connection,
+        member: feePayer,
+        multisigAddress: targetMultisig,
+        transactionIndex: awaitingSecond.squadsTransactionIndex,
+        proposalId: bundle.proposal.id,
+        quoteHash: awaitingSecond.quoteHash ?? quote.quoteHash,
+      });
+      const updated = await replacePreparedTransactionPayload({
+        transactionId: awaitingSecond.id,
+        preparedTxBase64: built.serializedTxBase64,
+        preparedMessageSha256: hashSerializedTxMessage(built.serializedTxBase64),
+        squadsTxStatus: "vault_execute_prepared",
+      });
+      return {
+        transaction: updated,
+        serializedTxBase64: built.serializedTxBase64,
+        quote,
+        policyEvaluation,
+        squadsStatus,
+      };
+    }
+
+    if (
+      canExecuteVaultTransfer &&
+      threshold >= 2 &&
+      policyEvaluation.requiredSigners <= 1 &&
+      chairLimitAddress
+    ) {
+      // Chair mandate: one human may move up to the Chair's on-chain daily cap alone.
+      const built = await buildSquadsSpendingLimitTransferTransaction({
+        connection,
+        member: feePayer,
+        memoMode: "chair_mandate",
+        multisigAddress: targetMultisig,
+        spendingLimitAddress: chairLimitAddress,
+        stablecoinMint: overview.committee.baseStablecoinMint,
+        stablecoinDecimals: vaultStablecoin.decimals,
+        recipientOwner: escrowRecipient!,
+        amountRaw: inputAmountRaw,
+        proposalId: bundle.proposal.id,
+        quoteHash: quote.quoteHash,
+      });
+      serializedTxBase64 = built.serializedTxBase64;
+      squadsTxStatus = "chair_limit_prepared";
+    } else if (canExecuteVaultTransfer) {
+      const built = await buildSquadsVaultTransferTransaction({
+        connection,
+        member: feePayer,
+        multisigAddress: targetMultisig,
+        nextTransactionIndex: nextIdx,
+        stablecoinMint: overview.committee.baseStablecoinMint,
+        stablecoinDecimals: vaultStablecoin.decimals,
+        recipientOwner: escrowRecipient!,
+        amountRaw: inputAmountRaw,
+        proposalId: bundle.proposal.id,
+        quoteHash: quote.quoteHash,
+        phase: threshold >= 2 ? "propose" : "atomic",
+      });
+      serializedTxBase64 = built.serializedTxBase64;
+      squadsProposalPda = built.squadsProposalPda;
+      squadsTransactionIndex = built.squadsTransactionIndex;
+      squadsTxStatus = threshold >= 2 ? "vault_proposal_prepared" : "vault_transfer_prepared";
+    } else {
+      const built = await buildSquadsAnchorTransaction({
+        connection,
+        feePayer,
+        multisigAddress: targetMultisig,
+        nextTransactionIndex: nextIdx,
+        proposalId: bundle.proposal.id,
+        quoteHash: quote.quoteHash,
+        policyVersion: policy.version,
+        amountUsd,
+        routeId: quote.routeId,
+      });
+      serializedTxBase64 = built.serializedTxBase64;
+      squadsProposalPda = built.squadsProposalPda;
+      squadsTransactionIndex = built.squadsTransactionIndex;
+      squadsTxStatus = squadsStatus.existsOnDevnet
+        ? "anchor_prepared_for_multisig"
+        : "squads_unconfigured_anchor_prepared";
+    }
   }
 
   const preparedMessageSha256 = hashSerializedTxMessage(serializedTxBase64);
@@ -634,7 +776,7 @@ export async function executeProposalTransaction(params: {
       connection,
       usdPricesByCoingeckoId: execPrices,
     }),
-    getDailySpentUsd(overview.committee.id),
+    getDailySpentUsd(overview.committee.id, tx.id),
   ]);
 
   const existingTokenUsd =
@@ -770,7 +912,7 @@ export async function executeProposalTransaction(params: {
   }
 
   const claimed = await withCommitteeLock(overview.committee.id, async () => {
-    const freshDailySpent = await getDailySpentUsd(overview.committee.id);
+    const freshDailySpent = await getDailySpentUsd(overview.committee.id, tx.id);
     const lockPolicy = evaluateTreasuryPolicy({
       amountUsd: tx.amountUsd,
       network,
@@ -832,6 +974,29 @@ export async function executeProposalTransaction(params: {
       },
     });
 
+    if (claimed.squadsTxStatus === "vault_proposal_prepared") {
+      // 2-of-2: the first member's create+propose+approve landed; the vault has not moved yet.
+      const reopened = await replacePreparedTransactionPayload({
+        transactionId: claimed.id,
+        preparedTxBase64: null,
+        preparedMessageSha256: null,
+        squadsTxStatus: "awaiting_second_approval",
+      });
+      await appendAuditEvent({
+        committeeId: overview.committee.id,
+        proposalId: bundle.proposal.id,
+        eventType: "TX_CONFIRMED",
+        actor: params.actor,
+        eventData: {
+          transactionId: claimed.id,
+          step: "squads_proposal_approved_awaiting_second_signer",
+          signature: confirmed.signature,
+          squadsTransactionIndex: claimed.squadsTransactionIndex,
+        },
+      });
+      return { transaction: reopened, signature: confirmed.signature, explorerUrl: confirmed.explorerUrl };
+    }
+
     const finalized = await finalizeTransactionResult({
       transactionId: claimed.id,
       committeeId: overview.committee.id,
@@ -841,7 +1006,14 @@ export async function executeProposalTransaction(params: {
       explorerUrl: confirmed.explorerUrl,
       errorMessage: null,
       squadsTxStatus:
-        claimed.executionMode === "squads_multisig" ? "memo_anchor_confirmed" : null,
+        claimed.executionMode === "squads_multisig"
+          ? claimed.squadsTxStatus === "vault_transfer_prepared" ||
+            claimed.squadsTxStatus === "vault_execute_prepared"
+            ? "vault_transaction_executed"
+            : claimed.squadsTxStatus === "chair_limit_prepared"
+              ? "chair_spending_limit_executed"
+              : "memo_anchor_confirmed"
+          : null,
       actor: params.actor,
     });
 

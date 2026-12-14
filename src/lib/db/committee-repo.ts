@@ -1,5 +1,6 @@
 import { parseServerEnv } from "@/lib/config/env";
 import { getPreviewStore } from "@/lib/db/preview-store";
+import { DEFAULT_POLICY_LIMITS } from "@/lib/policy/defaults";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
 import type {
   Committee,
@@ -31,17 +32,7 @@ function buildFallbackOverview(
     id: "22222222-2222-4222-8222-222222222222",
     committeeId: committee.id,
     version: 1,
-    maxTradeSizeUsd: 150,
-    maxSingleTradePct: 20,
-    maxTokenExposurePct: 25,
-    minStablecoinReserveUsd: 100,
-    minLiquidityUsd: 0,
-    maxSlippageBps: 150,
-    maxPriceAgeSeconds: 120,
-    dailySpendingLimitUsd: 300,
-    smallAutoLimitUsd: 25,
-    mediumChairLimitUsd: 100,
-    autoExecutionEnabled: false,
+    ...DEFAULT_POLICY_LIMITS,
     approvedTokens: [
       {
         symbol: "SOL",

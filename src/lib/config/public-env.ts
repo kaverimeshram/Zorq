@@ -1,7 +1,9 @@
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
 
-export const DEVNET_DEFAULT_RPC = "https://api.devnet.solana.com";
+import { DEVNET_DEFAULT_RPC } from "@/lib/config/constants";
+
+export { DEVNET_DEFAULT_RPC };
 export const DEVNET_TEST_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
 export const optionalPubkeySchema = z

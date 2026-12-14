@@ -47,7 +47,10 @@ function buildScoutCandidateFromMarket(params: {
   observedAt: string;
   endpointRef: string;
   policy: TreasuryPolicy;
+  liquidityUsd?: number | null;
+  poolName?: string | null;
 }): ScoutCandidate {
+  const isLongTail = Boolean(params.poolName);
   const turnover =
     params.marketCapUsd && params.marketCapUsd > 0 && params.volume24hUsd !== null
       ? params.volume24hUsd / params.marketCapUsd
@@ -55,6 +58,12 @@ function buildScoutCandidateFromMarket(params: {
 
   let score = 40;
   if (params.isTrending) score += 18;
+  if (isLongTail) {
+    score += 20;
+    const liq = params.liquidityUsd ?? 0;
+    if (liq >= 250_000) score += 8;
+    else if (liq < 25_000) score -= 15;
+  }
   if (params.isPolicyApproved) score += 15;
   if (params.priceChange24hPct !== null) {
     score += Math.max(-15, Math.min(20, params.priceChange24hPct * 1.1));
@@ -63,7 +72,9 @@ function buildScoutCandidateFromMarket(params: {
   else if (turnover > 0.03) score += 6;
   if (params.priceUsd === null || params.volume24hUsd === null) score -= 12;
 
-  const signalType = params.isTrending
+  const signalType = isLongTail
+    ? "LONG_TAIL_DEX_TRENDING"
+    : params.isTrending
     ? "TRENDING_MOMENTUM"
     : turnover >= 0.08
       ? "HIGH_VOLUME_TURNOVER"
@@ -99,11 +110,17 @@ function buildScoutCandidateFromMarket(params: {
       marketCapUsd: params.marketCapUsd,
       volume24hUsd: params.volume24hUsd,
       priceChange24hPct: params.priceChange24hPct,
-      liquidityUsd: null, // /coins/markets does not expose DEX pool depth; Analyst checks tickers/RPC
+      liquidityUsd: params.liquidityUsd ?? null,
     },
-    discoveryReason: `Scout surfaced ${params.name} (${params.symbol.toUpperCase()}) via CoinGecko ${
-      params.isTrending ? "trending & " : ""
-    }Solana market listing (${changeStr}; ${volStr}; DEX liquidity pending Analyst check).`,
+    discoveryReason: isLongTail
+      ? `Scout found ${params.name} (${params.symbol.toUpperCase()}) trending on Solana DEXes in the ${params.poolName} pool via CoinGecko on-chain data (${changeStr}; ${volStr}; ${
+          params.liquidityUsd != null
+            ? `$${Math.round(params.liquidityUsd).toLocaleString("en-US")} pool liquidity`
+            : "pool liquidity unavailable"
+        }). Long-tail token: Analyst and Risk must check holders and authorities before any trade.`.slice(0, 600)
+      : `Scout surfaced ${params.name} (${params.symbol.toUpperCase()}) via CoinGecko ${
+          params.isTrending ? "trending & " : ""
+        }Solana market listing (${changeStr}; ${volStr}; DEX liquidity pending Analyst check).`,
     initialOpportunityScore: clampScore(score),
     dataSource: "coingecko",
     endpointRef: params.endpointRef,
@@ -119,7 +136,10 @@ export async function runScoutDiscovery(params: {
   maxCandidates?: number;
   forceRefresh?: boolean;
   customInvoker?: StructuredModelInvoker;
+  /** "long_tail" adds trending Solana DEX tokens; "allowlist" keeps Scout to policy-approved tokens (autonomous mandate). */
+  scope?: "long_tail" | "allowlist";
 }): Promise<ScoutScanResult> {
+  const scope = params.scope ?? "long_tail";
   const maxCandidates = Math.min(5, Math.max(1, params.maxCandidates ?? 3));
   const approvedIds = params.policy.approvedTokens
     .map((t) => t.coingeckoId)
@@ -128,7 +148,7 @@ export async function runScoutDiscovery(params: {
     params.policy.approvedTokens.map((t) => [t.coingeckoId, t.mint])
   );
 
-  const [trendingRes, solMarketsRes, approvedMarketsRes] = await Promise.all([
+  const [trendingRes, solMarketsRes, approvedMarketsRes, poolsRes] = await Promise.all([
     params.coingecko.getTrending(params.forceRefresh),
     params.coingecko.getMarkets({
       category: "solana-ecosystem",
@@ -142,6 +162,9 @@ export async function runScoutDiscovery(params: {
           forceRefresh: params.forceRefresh,
         })
       : Promise.resolve(null),
+    scope === "long_tail"
+      ? params.coingecko.getOnchainTrendingPools(params.forceRefresh)
+      : Promise.resolve(null),
   ]);
 
   const endpointRefs: string[] = [];
@@ -150,6 +173,8 @@ export async function runScoutDiscovery(params: {
   if (approvedMarketsRes && approvedMarketsRes.status === "available") {
     endpointRefs.push(approvedMarketsRes.endpointRef);
   }
+
+  if (poolsRes && poolsRes.status === "available") endpointRefs.push(poolsRes.endpointRef);
 
   const trendingIds = new Set((trendingRes.data ?? []).map((t) => t.id));
   const rawPool = new Map<
@@ -164,6 +189,9 @@ export async function runScoutDiscovery(params: {
       priceChange24hPct: number | null;
       observedAt: string;
       endpointRef: string;
+      tokenAddress?: string;
+      liquidityUsd?: number | null;
+      poolName?: string;
     }
   >();
 
@@ -205,6 +233,33 @@ export async function runScoutDiscovery(params: {
     }
   }
 
+  const STABLE_OR_MAJOR = new Set(["usd-coin", "tether", "solana", "wrapped-solana", "bitcoin", "ethereum"]);
+  for (const pool of poolsRes?.data ?? []) {
+    // Analyst needs a CoinGecko coin page for central-market evidence; skip unlisted tokens.
+    if (!pool.coingeckoId || STABLE_OR_MAJOR.has(pool.coingeckoId)) continue;
+    if (rawPool.has(pool.coingeckoId)) continue;
+    rawPool.set(pool.coingeckoId, {
+      id: pool.coingeckoId,
+      symbol: pool.symbol,
+      name: pool.name,
+      priceUsd: pool.priceUsd,
+      marketCapUsd: pool.marketCapUsd ?? pool.fdvUsd,
+      volume24hUsd: pool.volume24hUsd,
+      priceChange24hPct: pool.priceChange24hPct,
+      observedAt: poolsRes!.observedAt,
+      endpointRef: "/api/v3/onchain/networks/solana/trending_pools",
+      tokenAddress: pool.mint,
+      liquidityUsd: pool.liquidityUsd,
+      poolName: pool.poolName,
+    });
+  }
+
+  if (scope === "allowlist") {
+    for (const id of Array.from(rawPool.keys())) {
+      if (!approvedIds.includes(id)) rawPool.delete(id);
+    }
+  }
+
   if (rawPool.size === 0) {
     const upstreamErr =
       solMarketsRes.error ?? trendingRes.error ?? approvedMarketsRes?.error;
@@ -235,7 +290,7 @@ export async function runScoutDiscovery(params: {
     .map((entry) =>
       buildScoutCandidateFromMarket({
         ...entry,
-        tokenAddress: mintByCoingeckoId.get(entry.id) ?? null,
+        tokenAddress: mintByCoingeckoId.get(entry.id) ?? entry.tokenAddress ?? null,
         isTrending: trendingIds.has(entry.id),
         isPolicyApproved: approvedIds.includes(entry.id),
         policy: params.policy,

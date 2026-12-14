@@ -8,6 +8,8 @@ import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { apiErrorResponse, ScanOpportunitiesBodySchema } from "@/lib/schemas/api";
 
 export const dynamic = "force-dynamic";
+// Agent chains make several model calls (20s timeout each) plus market and RPC reads.
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
   let rawText = "";
@@ -45,6 +47,7 @@ export async function POST(request: Request) {
       policy: overview.activePolicy,
       coingecko: getCoinGeckoClient(),
       maxCandidates: parsed.data.maxCandidates,
+      scope: parsed.data.scope,
       forceRefresh: true,
     });
 

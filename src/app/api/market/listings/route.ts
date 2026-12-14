@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketCacheHeaders } from "@/lib/http/cache";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { apiErrorResponse } from "@/lib/schemas/api";
 
@@ -26,16 +27,19 @@ export async function GET(request: Request) {
       cg.getTrending(forceRefresh),
     ]);
 
-    return NextResponse.json({
-      source: "coingecko",
-      markets: markets.data ?? [],
-      marketsStatus: markets.status,
-      marketsObservedAt: markets.observedAt,
-      marketsError: markets.error ?? null,
-      trending: trending.data ?? [],
-      trendingStatus: trending.status,
-      trendingObservedAt: trending.observedAt,
-    });
+    return NextResponse.json(
+      {
+        source: "coingecko",
+        markets: markets.data ?? [],
+        marketsStatus: markets.status,
+        marketsObservedAt: markets.observedAt,
+        marketsError: markets.error ?? null,
+        trending: trending.data ?? [],
+        trendingStatus: trending.status,
+        trendingObservedAt: trending.observedAt,
+      },
+      { headers: marketCacheHeaders(markets.status === "available") }
+    );
   } catch (error) {
     return apiErrorResponse(
       500,

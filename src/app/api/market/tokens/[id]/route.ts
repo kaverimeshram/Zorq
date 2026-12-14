@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { marketCacheHeaders } from "@/lib/http/cache";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
 import { inspectSolanaTokenOnDevnet } from "@/lib/market/solana-token";
 import { apiErrorResponse, coingeckoIdSchema } from "@/lib/schemas/api";
@@ -24,16 +25,19 @@ export async function GET(
       ? await inspectSolanaTokenOnDevnet({ mintAddress: solanaMint })
       : null;
 
-    return NextResponse.json({
-      coingeckoId: id,
-      status: detail.status,
-      source: detail.source,
-      endpointRef: detail.endpointRef,
-      observedAt: detail.observedAt,
-      token: detail.data,
-      onchainToken,
-      error: detail.error ?? null,
-    });
+    return NextResponse.json(
+      {
+        coingeckoId: id,
+        status: detail.status,
+        source: detail.source,
+        endpointRef: detail.endpointRef,
+        observedAt: detail.observedAt,
+        token: detail.data,
+        onchainToken,
+        error: detail.error ?? null,
+      },
+      { headers: marketCacheHeaders(detail.status === "available") }
+    );
   } catch (error) {
     return apiErrorResponse(
       500,

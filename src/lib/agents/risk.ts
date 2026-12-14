@@ -57,6 +57,9 @@ export async function runRiskAgent(params: {
   const spreadSnap = byMetric.get("avg_ticker_spread_bps");
   const ddSnap = byMetric.get("historical_30d_max_drawdown_pct");
   const holderSnap = byMetric.get("devnet_top5_holder_concentration_pct");
+  const onchainHolderSnap = byMetric.get("onchain_top10_holder_pct");
+  const liquiditySnap = byMetric.get("onchain_liquidity_usd");
+  const securitySnap = byMetric.get("onchain_token_security");
 
   const deterministicObjections: RiskObjection[] = [];
   const policyViolations: string[] = [];
@@ -272,8 +275,29 @@ export async function runRiskAgent(params: {
     });
   }
 
-  // 5. Holder Concentration & Devnet Mint Gaps
-  if (!holderSnap || holderSnap.dataStatus !== "available") {
+  // 5. Holder concentration: CoinGecko onchain (Solana mainnet) first, Devnet mint as fallback
+  const onchainTop10 =
+    onchainHolderSnap?.dataStatus === "available" ? onchainHolderSnap.metricValue : null;
+  if (onchainHolderSnap && onchainTop10 !== null) {
+    if (onchainTop10 >= 60) {
+      riskScore += 22;
+      reasonsToReject.push(`Top 10 Solana holders control ${onchainTop10}% of token supply.`);
+      deterministicObjections.push({
+        title: "Extreme Holder Concentration",
+        severity: "high",
+        rationale: `CoinGecko onchain holder data shows the top 10 wallets hold ${onchainTop10}% of supply, creating whale exit risk.`,
+        evidenceSnapshotId: onchainHolderSnap.id,
+      });
+    } else if (onchainTop10 >= 40) {
+      riskScore += 8;
+      deterministicObjections.push({
+        title: "Elevated Holder Concentration",
+        severity: "medium",
+        rationale: `Top 10 wallets hold ${onchainTop10}% of supply per CoinGecko onchain data.`,
+        evidenceSnapshotId: onchainHolderSnap.id,
+      });
+    }
+  } else if (!holderSnap || holderSnap.dataStatus !== "available") {
     riskScore += 10;
     missingOrUnreliableEvidence.push(
       "Solana Devnet holder concentration unavailable (no verified Devnet mint supply)"
@@ -296,6 +320,62 @@ export async function runRiskAgent(params: {
       rationale: `Top-5 accounts concentrate ${holderSnap.metricValue}% of supply, creating whale exit risk.`,
       evidenceSnapshotId: holderSnap.id,
     });
+  }
+
+  // 6. Solana DEX liquidity (CoinGecko onchain)
+  if (liquiditySnap?.dataStatus === "available" && liquiditySnap.metricValue !== null) {
+    const liquidityUsd = liquiditySnap.metricValue;
+    if (params.policy.minLiquidityUsd > 0 && liquidityUsd < params.policy.minLiquidityUsd) {
+      riskScore += 25;
+      policyViolations.push("ONCHAIN_LIQUIDITY_BELOW_POLICY");
+      reasonsToReject.push(
+        `Solana DEX liquidity ($${Math.round(liquidityUsd).toLocaleString("en-US")}) is below policy minLiquidityUsd ($${params.policy.minLiquidityUsd.toLocaleString("en-US")}).`
+      );
+      deterministicObjections.push({
+        title: "DEX Liquidity Below Policy Floor",
+        severity: "high",
+        rationale: `CoinGecko onchain data reports $${Math.round(liquidityUsd).toLocaleString("en-US")} of total pool liquidity.`,
+        evidenceSnapshotId: liquiditySnap.id,
+      });
+    } else if (liquidityUsd > 0 && (params.proposal.proposedAmountUsd / liquidityUsd) * 100 > 2) {
+      const sharePct = Number(((params.proposal.proposedAmountUsd / liquidityUsd) * 100).toFixed(2));
+      riskScore += 12;
+      deterministicObjections.push({
+        title: "Trade Is Large Relative To DEX Liquidity",
+        severity: "medium",
+        rationale: `The proposed trade equals ${sharePct}% of the token's Solana DEX liquidity; expect meaningful price impact.`,
+        evidenceSnapshotId: liquiditySnap.id,
+      });
+    }
+  }
+
+  // 7. Token security flags (CoinGecko onchain token info)
+  if (securitySnap?.dataStatus === "available") {
+    const flags = securitySnap.rawPayload as Record<string, unknown>;
+    if (flags.isHoneypot === "yes") {
+      riskScore += 50;
+      reasonsToReject.push("CoinGecko onchain data flags this token as a honeypot.");
+      deterministicObjections.push({
+        title: "Honeypot Token",
+        severity: "critical",
+        rationale: "Holders may be unable to sell; the committee must not acquire this token.",
+        evidenceSnapshotId: securitySnap.id,
+      });
+    }
+    for (const [key, label] of [
+      ["mintAuthority", "Mint"],
+      ["freezeAuthority", "Freeze"],
+    ] as const) {
+      if (flags[key] === "yes") {
+        riskScore += 15;
+        deterministicObjections.push({
+          title: `${label} Authority Still Active`,
+          severity: "high",
+          rationale: `${label} authority is not revoked, so the issuer can ${label === "Mint" ? "inflate supply" : "freeze holder accounts"}.`,
+          evidenceSnapshotId: securitySnap.id,
+        });
+      }
+    }
   }
 
   // Always add at least one adversarial challenge if none triggered so Risk never blindly echoes Analyst

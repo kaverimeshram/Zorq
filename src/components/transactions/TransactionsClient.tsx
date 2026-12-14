@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ExternalLink, RefreshCw, Terminal } from "lucide-react";
+import { TxReceipt } from "@/components/transactions/TxReceipt";
 import { StatusBadge } from "@/components/committee/StatusBadge";
 import type { TransactionSummary } from "@/types/domain";
 
@@ -46,11 +47,11 @@ export function TransactionsClient({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="k-h1 text-ink">
-            Devnet Execution &amp; Transactions
+            What the treasury actually did
           </h1>
           <p className="mt-1 text-sm text-ink-2">
-            Prepared payloads, Devnet simulation telemetry, Squads PDA references, and confirmed
-            transaction signatures. Mainnet execution is disabled.
+            Every money movement, in plain English first. Each one is a real Solana Devnet transaction from
+            the Squads vault; open it on Solana Explorer to check. Mainnet is disabled.
           </p>
         </div>
 
@@ -163,6 +164,10 @@ export function TransactionsClient({
                 ) : null}
               </div>
 
+              <div className="mt-3">
+                <TxReceipt tx={tx} />
+              </div>
+
               <dl className="mt-3 grid gap-2 rounded-lg border border-line bg-sunk/60 p-3 font-mono text-[11px] sm:grid-cols-2 lg:grid-cols-4">
                 <div className="min-w-0">
                   <dt className="text-ink-3">Transaction Signature</dt>
@@ -193,15 +198,15 @@ export function TransactionsClient({
               </dl>
 
               {tx.simulationLogs && tx.simulationLogs.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-line bg-sunk p-3 font-mono text-[11px] text-ink-2">
-                  <div className="mb-1 flex items-center gap-1.5 text-ink-2">
+                <details className="mt-3 rounded-lg border border-line bg-sunk p-3 font-mono text-[11px] text-ink-2">
+                  <summary className="flex cursor-pointer items-center gap-1.5 text-ink-2">
                     <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Simulation Program Logs</span>
-                  </div>
-                  <pre className="overflow-x-auto whitespace-pre-wrap break-all">
+                    <span>Technical details: Solana program logs ({tx.simulationLogs.length} lines)</span>
+                  </summary>
+                  <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all">
                     {tx.simulationLogs.join("\n")}
                   </pre>
-                </div>
+                </details>
               ) : null}
 
               {tx.errorMessage || tx.simulationError ? (

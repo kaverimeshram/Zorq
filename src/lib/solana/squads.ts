@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
 import {
+  Keypair,
   PublicKey,
   Transaction,
   TransactionInstruction,
   type Connection,
 } from "@solana/web3.js";
-import { inspectMultisigWithSdk, isSquadsV4SdkAvailable } from "@/lib/solana/squads-v4-sdk";
+import {
+  buildApproveAndExecuteInstructions,
+  buildAtomicVaultExecutionInstructions,
+  inspectMultisigWithSdk,
+  isSquadsV4SdkAvailable,
+  loadSquadsV4Sdk,
+} from "@/lib/solana/squads-v4-sdk";
 import type { SquadsMultisigStatus } from "@/types/domain";
 
 const SQUADS_MULTISIG_DISCRIMINATOR = createHash("sha256")
@@ -318,4 +325,244 @@ export async function inspectSquadsProposalAccount(params: {
       owner: null,
     };
   }
+}
+
+const SPL_TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+export function deriveAssociatedTokenAddress(owner: PublicKey, mint: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), SPL_TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    ASSOCIATED_TOKEN_PROGRAM_ID
+  )[0];
+}
+
+function splTransferCheckedInstruction(params: {
+  source: PublicKey;
+  mint: PublicKey;
+  destination: PublicKey;
+  owner: PublicKey;
+  amountRaw: bigint;
+  decimals: number;
+}): TransactionInstruction {
+  const data = Buffer.alloc(10);
+  data.writeUInt8(12, 0); // TransferChecked
+  data.writeBigUInt64LE(params.amountRaw, 1);
+  data.writeUInt8(params.decimals, 9);
+  return new TransactionInstruction({
+    programId: SPL_TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: params.source, isSigner: false, isWritable: true },
+      { pubkey: params.mint, isSigner: false, isWritable: false },
+      { pubkey: params.destination, isSigner: false, isWritable: true },
+      { pubkey: params.owner, isSigner: true, isWritable: false },
+    ],
+    data,
+  });
+}
+
+/**
+ * Real Squads v4 vault execution: one member-signed transaction creates a vault
+ * transaction that moves `amountRaw` of the committee stablecoin from the
+ * Squads vault to the execution escrow, opens and approves its proposal, and
+ * executes it. Requires an on-chain threshold of 1 for the signing member.
+ */
+export async function buildSquadsVaultTransferTransaction(params: {
+  connection: Connection;
+  member: string;
+  multisigAddress: string;
+  nextTransactionIndex: number;
+  stablecoinMint: string;
+  stablecoinDecimals: number;
+  recipientOwner: string;
+  amountRaw: bigint;
+  proposalId: string;
+  quoteHash: string;
+  /** "propose" (multisig threshold >= 2): create, propose and approve only; another member executes. */
+  phase?: "atomic" | "propose";
+}): Promise<{
+  serializedTxBase64: string;
+  squadsProposalPda: string;
+  squadsTransactionIndex: number;
+  vaultPda: string;
+}> {
+  const member = new PublicKey(params.member);
+  const multisigPda = new PublicKey(params.multisigAddress);
+  const mint = new PublicKey(params.stablecoinMint);
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+  const vaultIndexPda = deriveSquadsVaultPda(multisigPda, 0);
+  const transferIx = splTransferCheckedInstruction({
+    source: deriveAssociatedTokenAddress(vaultIndexPda, mint),
+    mint,
+    destination: deriveAssociatedTokenAddress(new PublicKey(params.recipientOwner), mint),
+    owner: vaultIndexPda,
+    amountRaw: params.amountRaw,
+    decimals: params.stablecoinDecimals,
+  });
+
+  const built = await buildAtomicVaultExecutionInstructions({
+    connection: params.connection,
+    multisigPda,
+    transactionIndex: BigInt(params.nextTransactionIndex),
+    member,
+    innerInstructions: [transferIx],
+    recentBlockhash: blockhash,
+    memo: `klyro:${params.proposalId}`,
+    phase: params.phase,
+  });
+
+  const tx = new Transaction({ recentBlockhash: blockhash, feePayer: member });
+  tx.add(
+    ...built.instructions,
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: member, isSigner: true, isWritable: false }],
+      data: Buffer.from(
+        JSON.stringify({ app: "klyro", proposalId: params.proposalId, quoteHash: params.quoteHash.slice(0, 16) }),
+        "utf8"
+      ),
+    })
+  );
+
+  const serialized = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
+  return {
+    serializedTxBase64: serialized.toString("base64"),
+    squadsProposalPda: built.proposalPda.toBase58(),
+    squadsTransactionIndex: params.nextTransactionIndex,
+    vaultPda: built.vaultPda.toBase58(),
+  };
+}
+
+/**
+ * Second signature on a 2-of-2 vault transaction: the other member approves the
+ * existing Squads proposal and executes it in one transaction.
+ */
+export async function buildSquadsApproveAndExecuteTransaction(params: {
+  connection: Connection;
+  member: string;
+  multisigAddress: string;
+  transactionIndex: number;
+  proposalId: string;
+  quoteHash: string;
+}): Promise<{ serializedTxBase64: string; squadsProposalPda: string }> {
+  const member = new PublicKey(params.member);
+  const built = await buildApproveAndExecuteInstructions({
+    connection: params.connection,
+    multisigPda: new PublicKey(params.multisigAddress),
+    transactionIndex: BigInt(params.transactionIndex),
+    member,
+  });
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ recentBlockhash: blockhash, feePayer: member });
+  tx.add(
+    ...built.instructions,
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: member, isSigner: true, isWritable: false }],
+      data: Buffer.from(
+        JSON.stringify({
+          app: "klyro",
+          step: "second_approval",
+          proposalId: params.proposalId,
+          quoteHash: params.quoteHash.slice(0, 16),
+        }),
+        "utf8"
+      ),
+    })
+  );
+  return {
+    serializedTxBase64: tx
+      .serialize({ requireAllSignatures: false, verifySignatures: false })
+      .toString("base64"),
+    squadsProposalPda: built.proposalPda.toBase58(),
+  };
+}
+
+/**
+ * Autonomous small-trade execution through a Squads v4 spending limit: the agent's
+ * executor key may move at most the limit's amount per period, only to the limit's
+ * destinations, straight from the multisig vault. Squads enforces the cap on chain.
+ */
+export async function buildSquadsSpendingLimitTransferTransaction(params: {
+  connection: Connection;
+  /** Signs server-side (agent mandate). Omit and pass `member` to return an unsigned tx for a wallet. */
+  executorKeypair?: Keypair;
+  member?: string;
+  memoMode?: "agent_mandate" | "chair_mandate";
+  multisigAddress: string;
+  spendingLimitAddress: string;
+  stablecoinMint: string;
+  stablecoinDecimals: number;
+  recipientOwner: string;
+  amountRaw: bigint;
+  proposalId: string;
+  quoteHash: string;
+}): Promise<{ serializedTxBase64: string; vaultPda: string }> {
+  const sdk = await loadSquadsV4Sdk();
+  if (!sdk) throw new Error("Squads v4 SDK unavailable; cannot build spending-limit transfer.");
+  const multisigPda = new PublicKey(params.multisigAddress);
+  const spendingLimit = new PublicKey(params.spendingLimitAddress);
+  const mint = new PublicKey(params.stablecoinMint);
+  const destination = new PublicKey(params.recipientOwner);
+  const executor =
+    params.executorKeypair?.publicKey ?? (params.member ? new PublicKey(params.member) : null);
+  if (!executor) throw new Error("Spending-limit transfer needs an executor keypair or member address.");
+
+  const limit = await sdk.accounts.SpendingLimit.fromAccountAddress(params.connection, spendingLimit);
+  if (!limit.multisig.equals(multisigPda)) throw new Error("Spending limit belongs to a different multisig.");
+  if (!limit.mint.equals(mint)) throw new Error("Spending limit is for a different mint than the treasury stablecoin.");
+  if (!limit.members.some((m) => m.equals(executor))) {
+    throw new Error(`${executor.toBase58()} is not a member of the Squads spending limit.`);
+  }
+  if (limit.destinations.length > 0 && !limit.destinations.some((d) => d.equals(destination))) {
+    throw new Error("Escrow recipient is not an allowed destination of the Squads spending limit.");
+  }
+  const periodSeconds = [0, 86_400, 604_800, 2_592_000][Number(limit.period)] ?? 0;
+  const lastReset = Number(limit.lastReset.toString());
+  const periodElapsed = periodSeconds > 0 && Date.now() / 1000 - lastReset >= periodSeconds;
+  const remainingRaw = periodElapsed
+    ? BigInt(limit.amount.toString())
+    : BigInt(limit.remainingAmount.toString());
+  if (params.amountRaw > remainingRaw) {
+    throw new Error(
+      `Squads spending limit has ${remainingRaw} raw units left this period; trade needs ${params.amountRaw}.`
+    );
+  }
+
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+  const useIx = sdk.instructions.spendingLimitUse({
+    multisigPda,
+    member: executor,
+    spendingLimit,
+    mint,
+    vaultIndex: limit.vaultIndex,
+    amount: Number(params.amountRaw),
+    decimals: params.stablecoinDecimals,
+    destination,
+    memo: `klyro:${params.proposalId}`,
+  });
+  const tx = new Transaction({ recentBlockhash: blockhash, feePayer: executor });
+  tx.add(
+    useIx,
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: executor, isSigner: true, isWritable: false }],
+      data: Buffer.from(
+        JSON.stringify({
+          app: "klyro",
+          mode: params.memoMode ?? "agent_mandate",
+          proposalId: params.proposalId,
+          quoteHash: params.quoteHash.slice(0, 16),
+        }),
+        "utf8"
+      ),
+    })
+  );
+  if (params.executorKeypair) tx.sign(params.executorKeypair);
+  return {
+    serializedTxBase64: tx
+      .serialize({ requireAllSignatures: Boolean(params.executorKeypair), verifySignatures: false })
+      .toString("base64"),
+    vaultPda: deriveSquadsVaultPda(multisigPda, limit.vaultIndex).toBase58(),
+  };
 }

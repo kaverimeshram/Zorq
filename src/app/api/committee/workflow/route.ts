@@ -18,6 +18,8 @@ import { apiErrorResponse, RunCommitteeWorkflowBodySchema } from "@/lib/schemas/
 import { fetchTreasurySnapshot } from "@/lib/solana/connection";
 
 export const dynamic = "force-dynamic";
+// Agent chains make several model calls (20s timeout each) plus market and RPC reads.
+export const maxDuration = 300;
 
 function isUpstreamMarketError(message: string): boolean {
   const lower = message.toLowerCase();

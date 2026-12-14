@@ -230,7 +230,7 @@ export function GovernanceClient({
 
       {/* Top governance metrics + Squads v4 Status */}
       <section className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-line k-surface p-5 text-xs">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-5 text-xs">
           <div className="flex items-center gap-2 text-ink">
             <ShieldCheck className="h-4 w-4 text-ember-ink" aria-hidden="true" />
             <h2 className="font-semibold">Squads v4 Multisig (Devnet)</h2>
@@ -241,13 +241,13 @@ export function GovernanceClient({
           <dl className="mt-3 space-y-1.5 font-mono text-[11px] text-ink-2">
             <div className="flex justify-between gap-2">
               <dt>Multisig PDA</dt>
-              <dd className="truncate text-ink">
+              <dd className="min-w-0 truncate text-ink">
                 {squads.multisigAddress ?? "Unconfigured"}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt>Vault Index #0</dt>
-              <dd className="truncate text-ink">{squads.vaultPda ?? "Unavailable"}</dd>
+              <dd className="min-w-0 truncate text-ink">{squads.vaultPda ?? "Unavailable"}</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt>On-Chain Threshold</dt>
@@ -265,7 +265,7 @@ export function GovernanceClient({
           <p className="mt-3 text-[11px] leading-relaxed text-ink-2">{squads.note}</p>
         </div>
 
-        <div className="rounded-2xl border border-line k-surface p-5 text-xs">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-5 text-xs">
           <h2 className="font-semibold text-ink">
             Deterministic Autonomy Tiers (Policy v{policy.version})
           </h2>
@@ -288,7 +288,7 @@ export function GovernanceClient({
           </ul>
         </div>
 
-        <div className="rounded-2xl border border-line k-surface p-5 text-xs">
+        <div className="min-w-0 rounded-2xl border border-line k-surface p-5 text-xs">
           <div className="flex items-center gap-2 text-ink">
             <Users className="h-4 w-4 text-positive" aria-hidden="true" />
             <h2 className="font-semibold">Committee Roster ({members.length})</h2>

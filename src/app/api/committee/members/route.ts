@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeMemberHeaders } from "@/lib/auth/route-guard";
+import { isProductionRuntime } from "@/lib/config/deployment";
 import { parseServerEnv } from "@/lib/config/env";
 import { getCommitteeOverview } from "@/lib/db/committee-repo";
 import { addOrUpdateCommitteeMember } from "@/lib/db/governance-repo";
@@ -49,9 +50,16 @@ export async function POST(request: Request) {
 
     // Guarded one-time Chair bootstrap when roster has zero active chairs:
     // caller must prove Ed25519 possession of the new Chair wallet itself
-    // (and match BOOTSTRAP_CHAIR_WALLET if configured).
+    // and match BOOTSTRAP_CHAIR_WALLET, which production requires.
     let effectiveMembers: Member[] = overview.members;
     if (!hasExistingChair && parsed.data.role === "chair") {
+      if (!env.bootstrapChairWallet && isProductionRuntime()) {
+        return apiErrorResponse(
+          403,
+          "ERR_FORBIDDEN_ROLE",
+          "Set BOOTSTRAP_CHAIR_WALLET before registering the first Chair in production."
+        );
+      }
       if (env.bootstrapChairWallet && parsed.data.walletAddress !== env.bootstrapChairWallet) {
         return apiErrorResponse(
           403,

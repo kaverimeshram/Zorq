@@ -929,7 +929,10 @@ export async function recordVoteAndAdvance(params: {
   };
 }
 
-export async function getDailySpentUsd(committeeId: string): Promise<number> {
+export async function getDailySpentUsd(
+  committeeId: string,
+  excludeTransactionId?: string
+): Promise<number> {
   const utcDayStart = new Date();
   utcDayStart.setUTCHours(0, 0, 0, 0);
   const cutoffIso = utcDayStart.toISOString();
@@ -938,19 +941,20 @@ export async function getDailySpentUsd(committeeId: string): Promise<number> {
   if (!configured || !client) {
     const store = getPreviewStore();
     return store.transactions
-      .filter((tx) => tx.committeeId === committeeId)
+      .filter((tx) => tx.committeeId === committeeId && tx.id !== excludeTransactionId)
       .filter((tx) => ["pending_signatures", "submitted", "confirmed"].includes(tx.status))
       .filter((tx) => tx.createdAt >= cutoffIso)
       .reduce((sum, tx) => sum + tx.amountUsd, 0);
   }
 
-  const { data, error } = await client
+  let query = client
     .from("transactions")
     .select("amount_usd")
     .eq("committee_id", committeeId)
     .in("status", ["pending_signatures", "submitted", "confirmed"])
-    .gte("created_at", cutoffIso)
-    .returns<{ amount_usd: number | string }[]>();
+    .gte("created_at", cutoffIso);
+  if (excludeTransactionId) query = query.neq("id", excludeTransactionId);
+  const { data, error } = await query.returns<{ amount_usd: number | string }[]>();
 
   if (error) throw new Error(`Failed to compute daily spent USD: ${error.message}`);
   return (data ?? []).reduce((sum, row) => sum + Number(row.amount_usd), 0);
@@ -1186,6 +1190,55 @@ export async function claimTransactionForSubmission(
     );
   }
   return mapTxRow(row);
+}
+
+/**
+ * Swaps the payload of an open multisig transaction for the next member's step
+ * (2-of-2 Squads: proposal approved by the first member, awaiting the second).
+ * Resets simulation so the new bytes must be simulated again before execution.
+ */
+export async function replacePreparedTransactionPayload(params: {
+  transactionId: string;
+  preparedTxBase64: string | null;
+  preparedMessageSha256: string | null;
+  squadsTxStatus: string;
+}): Promise<TransactionSummary> {
+  const { configured, client } = getSupabaseServerClient();
+  if (!configured || !client) {
+    const store = getPreviewStore();
+    const tx = store.transactions.find((t) => t.id === params.transactionId);
+    if (!tx) throw new Error(`Transaction ${params.transactionId} not found`);
+    tx.status = "pending_signatures";
+    tx.preparedTxBase64 = params.preparedTxBase64;
+    tx.preparedMessageSha256 = params.preparedMessageSha256;
+    tx.squadsTxStatus = params.squadsTxStatus;
+    tx.simulationStatus = "not_simulated";
+    tx.simulationLogs = [];
+    tx.simulationUnitsConsumed = null;
+    tx.simulationError = null;
+    tx.simulatedAt = null;
+    return tx;
+  }
+  const { data, error } = await client
+    .from("transactions")
+    .update({
+      status: "pending_signatures",
+      prepared_tx_base64: params.preparedTxBase64,
+      prepared_message_sha256: params.preparedMessageSha256,
+      squads_tx_status: params.squadsTxStatus,
+      simulation_status: "not_simulated",
+      simulation_logs: [],
+      simulation_units_consumed: null,
+      simulation_error: null,
+      simulated_at: null,
+    })
+    .eq("id", params.transactionId)
+    .select("*")
+    .single<TransactionDbRow>();
+  if (error || !data) {
+    throw new Error(`Failed to update transaction payload: ${error?.message ?? "unknown error"}`);
+  }
+  return mapTxRow(data);
 }
 
 export async function markTransactionBroadcast(
