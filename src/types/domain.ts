@@ -432,10 +432,12 @@ export interface HealthStatus {
   milestone: number;
   db: "ok" | "unconfigured" | "error";
   solanaRpc: "ok" | "error";
+  devnetGenesisVerified?: boolean;
   coingecko?: "ok" | "error";
   details: {
     rpcEndpoint: string;
     supabaseConfigured: boolean;
+    integrations?: Record<string, unknown>;
   };
   checkedAt: string;
 }

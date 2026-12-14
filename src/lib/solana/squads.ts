@@ -5,6 +5,7 @@ import {
   TransactionInstruction,
   type Connection,
 } from "@solana/web3.js";
+import { inspectMultisigWithSdk, isSquadsV4SdkAvailable } from "@/lib/solana/squads-v4-sdk";
 import type { SquadsMultisigStatus } from "@/types/domain";
 
 const SQUADS_MULTISIG_DISCRIMINATOR = createHash("sha256")
@@ -111,6 +112,26 @@ export async function inspectSquadsMultisig(params: {
   const vaultPda = deriveSquadsVaultPda(multisigPda, 0).toBase58();
 
   try {
+    // Authoritative decode via the official @sqds/multisig SDK when available.
+    const sdkState = await inspectMultisigWithSdk({
+      multisigAddress: multisigPda.toBase58(),
+      connection: params.connection,
+    });
+    if (sdkState) {
+      return {
+        configured: true,
+        existsOnDevnet: true,
+        multisigAddress: sdkState.multisigPda,
+        vaultPda: sdkState.vaultPda,
+        threshold: sdkState.threshold,
+        transactionIndex: sdkState.transactionIndex,
+        staleTransactionIndex: sdkState.staleTransactionIndex,
+        membersCount: sdkState.members.length,
+        status: "ok",
+        note: `Verified Squads v4 Devnet multisig via @sqds/multisig SDK (threshold=${sdkState.threshold}/${sdkState.members.length}, txIndex=${sdkState.transactionIndex}).`,
+      };
+    }
+
     const account = await params.connection.getAccountInfo(multisigPda, "confirmed");
     if (!account) {
       return {
@@ -241,7 +262,7 @@ export async function buildSquadsAnchorTransaction(params: {
     })
   );
 
-  const serialized = tx.serialize({
+    const serialized = tx.serialize({
     requireAllSignatures: false,
     verifySignatures: false,
   });
@@ -252,4 +273,49 @@ export async function buildSquadsAnchorTransaction(params: {
     squadsTransactionIndex: params.nextTransactionIndex,
     blockhash,
   };
+}
+
+export interface SquadsIntegrationCapabilities {
+  sdkInstalled: boolean;
+  pdaInspectionImplemented: boolean;
+  proposalStatusInspectionImplemented: boolean;
+  memoAnchorImplemented: boolean;
+  vaultTxSdkReady: boolean;
+  installCommand: string;
+}
+
+export async function getSquadsCapabilities(): Promise<SquadsIntegrationCapabilities> {
+  const sdkInstalled = await isSquadsV4SdkAvailable();
+
+  return {
+    sdkInstalled,
+    pdaInspectionImplemented: true,
+    proposalStatusInspectionImplemented: true,
+    memoAnchorImplemented: true,
+    vaultTxSdkReady: sdkInstalled,
+    installCommand: "pnpm add @sqds/multisig",
+  };
+}
+
+export async function inspectSquadsProposalAccount(params: {
+  multisigAddress: string;
+  transactionIndex: number;
+  connection: Connection;
+}): Promise<{ proposalPda: string; existsOnDevnet: boolean; owner: string | null }> {
+  const multisigPda = new PublicKey(params.multisigAddress);
+  const proposalPda = deriveSquadsProposalPda(multisigPda, BigInt(params.transactionIndex));
+  try {
+    const info = await params.connection.getAccountInfo(proposalPda, "confirmed");
+    return {
+      proposalPda: proposalPda.toBase58(),
+      existsOnDevnet: Boolean(info),
+      owner: info ? info.owner.toBase58() : null,
+    };
+  } catch {
+    return {
+      proposalPda: proposalPda.toBase58(),
+      existsOnDevnet: false,
+      owner: null,
+    };
+  }
 }

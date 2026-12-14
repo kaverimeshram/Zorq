@@ -1,5 +1,6 @@
 import {
   generateValidatedJsonWithRepair,
+  type LlmTokenUsage,
   type StructuredModelInvoker,
 } from "@/lib/agents/llm";
 import { insertEvidenceSnapshots, insertOpportunities } from "@/lib/db/intelligence-repo";
@@ -17,6 +18,9 @@ export interface ScoutScanResult {
   opportunities: Opportunity[];
   candidates: ScoutCandidate[];
   modelId: string;
+  provider?: string;
+  latencyMs?: number;
+  tokenUsage?: LlmTokenUsage;
   fetchedAt: string;
   endpointRefs: string[];
   error?: {
@@ -343,6 +347,9 @@ export async function runScoutDiscovery(params: {
     actor: "scout",
     eventData: {
       modelId: generated.modelId,
+      provider: generated.provider,
+      latencyMs: generated.latencyMs,
+      tokenUsage: generated.tokenUsage,
       opportunityCount: opportunities.length,
       coingeckoIds: opportunities.map((o) => o.coingeckoId),
       endpointRefs,
@@ -354,6 +361,9 @@ export async function runScoutDiscovery(params: {
     opportunities,
     candidates: validatedCandidates,
     modelId: generated.modelId,
+    provider: generated.provider,
+    latencyMs: generated.latencyMs,
+    tokenUsage: generated.tokenUsage,
     fetchedAt,
     endpointRefs,
   };

@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { parseServerEnv } from "@/lib/config/env";
+import { inspectIntegrationReadiness } from "@/lib/config/startup-diagnostics";
 import { getSupabaseServerClient } from "@/lib/db/supabase";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
-import { checkSolanaRpcHealth, createDevnetConnection } from "@/lib/solana/connection";
+import {
+  checkSolanaRpcHealth,
+  createDevnetConnection,
+  verifyDevnetGenesisHash,
+} from "@/lib/solana/connection";
 import type { HealthStatus } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +20,13 @@ function sanitizeRpcOrigin(rawUrl: string): string {
   }
 }
 
-export async function GET(): Promise<NextResponse<HealthStatus | { error: { code: string; message: string } }>> {
+export async function GET(): Promise<
+  NextResponse<HealthStatus | { error: { code: string; message: string } }>
+> {
   try {
     const env = parseServerEnv();
     const { configured, client } = getSupabaseServerClient();
+    const integrations = inspectIntegrationReadiness();
 
     let dbStatus: HealthStatus["db"] = "unconfigured";
     if (configured && client) {
@@ -26,21 +34,25 @@ export async function GET(): Promise<NextResponse<HealthStatus | { error: { code
       dbStatus = error ? "error" : "ok";
     }
 
-    const [rpcHealth, cgHealth] = await Promise.all([
-      checkSolanaRpcHealth(createDevnetConnection(env.solanaRpcUrl)),
+    const connection = createDevnetConnection(env.solanaRpcUrl);
+    const [rpcHealth, genesisOk, cgHealth] = await Promise.all([
+      checkSolanaRpcHealth(connection),
+      verifyDevnetGenesisHash(connection),
       getCoinGeckoClient().ping(),
     ]);
 
     const payload: HealthStatus = {
-      ok: rpcHealth.ok && dbStatus !== "error",
+      ok: rpcHealth.ok && genesisOk && dbStatus !== "error",
       network: "devnet",
-      milestone: 2,
+      milestone: 5,
       db: dbStatus,
       solanaRpc: rpcHealth.ok ? "ok" : "error",
+      devnetGenesisVerified: genesisOk,
       coingecko: cgHealth.ok ? "ok" : "error",
       details: {
         rpcEndpoint: sanitizeRpcOrigin(env.solanaRpcUrl),
         supabaseConfigured: configured,
+        integrations: integrations as unknown as Record<string, unknown>,
       },
       checkedAt: new Date().toISOString(),
     };

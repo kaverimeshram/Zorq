@@ -1,5 +1,6 @@
 import {
   generateValidatedJsonWithRepair,
+  type LlmTokenUsage,
   type StructuredModelInvoker,
 } from "@/lib/agents/llm";
 import { insertAgentReport, upsertRiskAssessment } from "@/lib/db/intelligence-repo";
@@ -25,6 +26,9 @@ export interface RiskEvaluationResult {
   report: AgentReport;
   assessment: RiskAssessment;
   modelId: string;
+  provider: string;
+  latencyMs: number;
+  tokenUsage: LlmTokenUsage;
 }
 
 function decisionToRecommendation(
@@ -520,5 +524,8 @@ export async function runRiskAgent(params: {
     report,
     assessment,
     modelId: generated.modelId,
+    provider: generated.provider,
+    latencyMs: generated.latencyMs,
+    tokenUsage: generated.tokenUsage,
   };
 }

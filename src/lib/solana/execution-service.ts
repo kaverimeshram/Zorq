@@ -23,7 +23,7 @@ import {
   type CoinGeckoClient,
 } from "@/lib/market/coingecko";
 import { evaluateTreasuryPolicy } from "@/lib/policy/engine";
-import { createDevnetConnection, fetchTreasurySnapshot } from "@/lib/solana/connection";
+import { createDevnetConnection, fetchTreasurySnapshot, verifyDevnetGenesisHash } from "@/lib/solana/connection";
 import {
   buildRestrictedSmallTradeTransaction,
   loadRestrictedExecutorKeypair,
@@ -38,6 +38,46 @@ import type {
   SquadsMultisigStatus,
   TransactionSummary,
 } from "@/types/domain";
+
+const DEFAULT_MAX_PRICE_DEVIATION_BPS = 200; // 2.00%
+
+function assertPriceDeviationWithinBounds(params: {
+  quotePriceUsd: number | null;
+  referencePriceUsd: number | null;
+  maxDeviationBps: number;
+}): void {
+  if (
+    params.quotePriceUsd === null ||
+    params.referencePriceUsd === null ||
+    params.referencePriceUsd <= 0
+  ) {
+    return;
+  }
+  const deviationBps = Math.round(
+    (Math.abs(params.quotePriceUsd - params.referencePriceUsd) / params.referencePriceUsd) *
+      10_000
+  );
+  if (deviationBps > params.maxDeviationBps) {
+    throw new ExecutionServiceError(
+      422,
+      "ERR_STALE_MARKET_DATA",
+      `Quote price $${params.quotePriceUsd} deviates ${deviationBps} bps from CoinGecko spot reference $${params.referencePriceUsd} (max ${params.maxDeviationBps} bps).`
+    );
+  }
+}
+
+async function assertConnectionIsDevnetIfSupported(connection: Connection): Promise<void> {
+  if (typeof (connection as { getGenesisHash?: unknown }).getGenesisHash === "function") {
+    const isDevnet = await verifyDevnetGenesisHash(connection);
+    if (!isDevnet) {
+      throw new ExecutionServiceError(
+        422,
+        "ERR_POLICY_VIOLATION",
+        "Connected Solana RPC cluster is NOT Solana Devnet; execution refused."
+      );
+    }
+  }
+}
 
 const committeeMutexes = new Map<string, Promise<unknown>>();
 
@@ -105,6 +145,8 @@ export async function prepareProposalTransaction(params: {
   actor: string;
   connection?: Connection;
   coingecko?: CoinGeckoClient;
+  dexFetchImpl?: typeof fetch;
+  maxPriceDeviationBps?: number;
   nowMs?: number;
 }): Promise<PrepareTransactionResult> {
   const network = params.network ?? "devnet";
@@ -143,6 +185,7 @@ export async function prepareProposalTransaction(params: {
 
   const policy = overview.activePolicy;
   const connection = params.connection ?? createDevnetConnection();
+  await assertConnectionIsDevnetIfSupported(connection);
   const coingecko = params.coingecko ?? getCoinGeckoClient();
   const nowMs = params.nowMs ?? Date.now();
 
@@ -213,12 +256,19 @@ export async function prepareProposalTransaction(params: {
     policy,
     coingecko,
     preferredRouteId: requestedRoute,
+    dexFetchImpl: params.dexFetchImpl,
     nowMs,
   });
 
   if (quote.quoteStatus !== "available" || quote.marketReferencePriceUsd === null) {
     throw new ExecutionServiceError(422, "ERR_STALE_MARKET_DATA", quote.note, { quote });
   }
+
+  assertPriceDeviationWithinBounds({
+    quotePriceUsd: quote.quotePriceUsd,
+    referencePriceUsd: quote.marketReferencePriceUsd,
+    maxDeviationBps: params.maxPriceDeviationBps ?? DEFAULT_MAX_PRICE_DEVIATION_BPS,
+  });
 
   const existingTokenUsd =
     (snapshot.multisigVault.tokens.find((t) => t.mint === bundle.proposal.tokenAddress)?.usdValue ??
@@ -487,6 +537,8 @@ export async function executeProposalTransaction(params: {
   network?: string;
   actor: string;
   connection?: Connection;
+  coingecko?: CoinGeckoClient;
+  maxPriceDeviationBps?: number;
   nowMs?: number;
 }): Promise<{ transaction: TransactionSummary; signature: string; explorerUrl: string }> {
   const network = params.network ?? "devnet";
@@ -553,10 +605,26 @@ export async function executeProposalTransaction(params: {
   }
 
   const connection = params.connection ?? createDevnetConnection();
+  await assertConnectionIsDevnetIfSupported(connection);
+
+  // Price drift guard between prepared quote and live CoinGecko reference price
   const execPrices: Record<string, number> = {};
-  if (bundle.proposal.coingeckoId && tx.marketRefPriceUsd) {
-    execPrices[bundle.proposal.coingeckoId] = tx.marketRefPriceUsd;
+  let liveReferencePrice = tx.marketRefPriceUsd ?? null;
+  if (bundle.proposal.coingeckoId && params.coingecko) {
+    const freshSpot = await params.coingecko.getSimplePrice([bundle.proposal.coingeckoId], true);
+    const liveUsd = freshSpot.data?.[bundle.proposal.coingeckoId]?.usd;
+    if (typeof liveUsd === "number" && liveUsd > 0) {
+      liveReferencePrice = liveUsd;
+    }
   }
+  if (bundle.proposal.coingeckoId && liveReferencePrice) {
+    execPrices[bundle.proposal.coingeckoId] = liveReferencePrice;
+  }
+  assertPriceDeviationWithinBounds({
+    quotePriceUsd: tx.quotePriceUsd ?? null,
+    referencePriceUsd: liveReferencePrice,
+    maxDeviationBps: params.maxPriceDeviationBps ?? DEFAULT_MAX_PRICE_DEVIATION_BPS,
+  });
   const [snapshot, dailySpentUsd] = await Promise.all([
     fetchTreasurySnapshot({
       multisigVaultAddress: overview.committee.treasuryAddress,

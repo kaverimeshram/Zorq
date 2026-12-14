@@ -17,9 +17,11 @@ export interface SimulationOutcome {
   errorMessage: string | null;
 }
 
-export function loadRestrictedExecutorKeypair(): Keypair | null {
-  const env = parseServerEnv();
-  const secret = env.devnetSmallExecutorSecret;
+export function loadRestrictedExecutorKeypair(
+  secretOverride?: string | null
+): Keypair | null {
+  const secret =
+    secretOverride !== undefined ? secretOverride : parseServerEnv().devnetSmallExecutorSecret;
   if (!secret) return null;
 
   try {

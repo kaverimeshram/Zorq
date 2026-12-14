@@ -40,6 +40,7 @@ const ServerEnvSchema = z.object({
   coingeckoApiBaseUrl: httpUrlSchema,
   coingeckoIsPro: z.boolean(),
   committeeLlmMode: z.enum(["auto", "deterministic", "openai", "anthropic", "gemini"]),
+  allowAiProviderFallback: z.boolean(),
   openaiApiKey: optionalNonEmptyString,
   anthropicApiKey: optionalNonEmptyString,
   geminiApiKey: optionalNonEmptyString,
@@ -50,6 +51,7 @@ const ServerEnvSchema = z.object({
   devnetSmallExecutorSecret: optionalNonEmptyString,
   devnetEscrowRecipient: optionalPubkeySchema,
   bootstrapChairWallet: optionalPubkeySchema,
+  devnetAmmApiUrl: httpUrlSchema,
 });
 
 export type { PublicEnv };
@@ -75,6 +77,7 @@ export function parseServerEnv(env: Record<string, string | undefined> = process
     coingeckoApiBaseUrl: env.COINGECKO_API_BASE_URL || COINGECKO_DEFAULT_BASE_URL,
     coingeckoIsPro: env.COINGECKO_IS_PRO === "true",
     committeeLlmMode,
+    allowAiProviderFallback: env.ALLOW_AI_PROVIDER_FALLBACK === "true",
     openaiApiKey: env.OPENAI_API_KEY,
     anthropicApiKey: env.ANTHROPIC_API_KEY,
     geminiApiKey: env.GEMINI_API_KEY,
@@ -85,5 +88,6 @@ export function parseServerEnv(env: Record<string, string | undefined> = process
     devnetSmallExecutorSecret: env.DEVNET_SMALL_EXECUTOR_SECRET,
     devnetEscrowRecipient: env.DEVNET_ESCROW_RECIPIENT,
     bootstrapChairWallet: env.BOOTSTRAP_CHAIR_WALLET,
+    devnetAmmApiUrl: env.DEVNET_AMM_API_URL || "https://api-v3-devnet.raydium.io",
   });
 }

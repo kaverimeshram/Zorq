@@ -1,5 +1,9 @@
 # Multi-Agent Workflow & Deterministic Policy Gate
 
+## LLM Execution & Telemetry (`src/lib/agents/llm.ts`)
+- Tracks `provider`, `latencyMs`, and `tokenUsage` (`promptTokens`, `completionTokens`, `totalTokens`) on every completion and persists telemetry inside `agent_executions.output_summary`.
+- Handles HTTP `429`/`502`/`503` transient retries (`1` retry) and explicit opt-in secondary provider failover (`ALLOW_AI_PROVIDER_FALLBACK=true` in `auto` mode across configured OpenAI/Anthropic/Gemini keys). Never substitutes hardcoded stubs when an external AI provider fails.
+
 ## Committee Orchestration (`src/lib/agents/graph.ts`)
 1. **Scout (`scout.ts`)**: Fetches CoinGecko `/search/trending` and `/coins/markets`, persists `opportunities` and `evidence_snapshots`, explains discovery signals. Cannot approve trades.
 2. **Analyst (`analyst.ts`)**: Analyzes CoinGecko `/coins/{id}` and 30d `/market_chart`, validates Devnet SPL mints and concentration via RPC, records `dataStatus` (`available | stale | unavailable`) honestly, validates all numerical citations against snapshot IDs.

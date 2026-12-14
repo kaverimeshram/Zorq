@@ -1,5 +1,6 @@
 import {
   generateValidatedJsonWithRepair,
+  type LlmTokenUsage,
   type StructuredModelInvoker,
 } from "@/lib/agents/llm";
 import {
@@ -29,6 +30,9 @@ export interface TreasurerPrepResult {
   treasurerProposal: TreasurerProposalRecord;
   spotEvidence: EvidenceSnapshot;
   modelId: string;
+  provider: string;
+  latencyMs: number;
+  tokenUsage: LlmTokenUsage;
 }
 
 export async function runTreasurerAgent(params: {
@@ -261,5 +265,8 @@ export async function runTreasurerAgent(params: {
     treasurerProposal,
     spotEvidence,
     modelId: generated.modelId,
+    provider: generated.provider,
+    latencyMs: generated.latencyMs,
+    tokenUsage: generated.tokenUsage,
   };
 }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CoinGeckoClient } from "@/lib/market/coingecko";
 import { evaluateFreshness } from "@/lib/market/coingecko";
+import { fetchDevnetAmmPoolQuote } from "@/lib/solana/dex-devnet";
 import type { DataStatus, TreasuryPolicy } from "@/types/domain";
 
 export interface RouteQuoteVerification {
@@ -9,6 +10,8 @@ export interface RouteQuoteVerification {
   marketReferencePriceUsd: number | null;
   quotePriceUsd: number | null;
   expectedSlippageBps: number | null;
+  priceImpactBps?: number | null;
+  poolId?: string | null;
   inputMint: string;
   outputMint: string;
   inputAmountRaw: string;
@@ -20,7 +23,8 @@ export interface RouteQuoteVerification {
 
 /**
  * Resolves a swap/escrow quote & CoinGecko market reference price on Solana Devnet.
- * Never fabricates live Devnet AMM liquidity if a pool does not exist.
+ * Queries real Devnet AMM pools (Raydium Devnet API) for `devnet-amm`;
+ * never fabricates Devnet liquidity if a pool does not exist.
  */
 export async function fetchVerifiedExecutionQuote(params: {
   coingeckoId: string;
@@ -31,6 +35,7 @@ export async function fetchVerifiedExecutionQuote(params: {
   policy: TreasuryPolicy;
   coingecko: CoinGeckoClient;
   preferredRouteId?: string;
+  dexFetchImpl?: typeof fetch;
   nowMs?: number;
 }): Promise<RouteQuoteVerification> {
   const nowMs = params.nowMs ?? Date.now();
@@ -75,6 +80,8 @@ export async function fetchVerifiedExecutionQuote(params: {
       marketReferencePriceUsd: refPriceUsd,
       quotePriceUsd: null,
       expectedSlippageBps: null,
+      priceImpactBps: null,
+      poolId: null,
       inputMint: params.inputStablecoinMint,
       outputMint: params.outputTokenMint,
       inputAmountRaw,
@@ -87,39 +94,73 @@ export async function fetchVerifiedExecutionQuote(params: {
     };
   }
 
-  // Devnet AMM pools (Orca/Raydium Devnet) are not assumed active for arbitrary CoinGecko pairs.
-  // When using devnet-test-escrow, quote tracks fresh CoinGecko USD reference with 0 bps model slippage
-  // plus on-chain Memo commitment. When devnet-amm is requested explicitly without a verified pool quote,
-  // mark AMM pool quote unavailable unless escrow route is selected.
   const isAmmRoute = routeId === "devnet-amm";
   const expectedTokenUi = params.amountUsd / refPriceUsd;
   const outDecimals =
     params.outputDecimals ??
     (params.outputTokenMint === "So11111111111111111111111111111111111111112" ? 9 : 6);
   const expectedOutputRaw = String(Math.max(1, Math.round(expectedTokenUi * 10 ** outDecimals)));
+
+  if (isAmmRoute) {
+    const dexQuote = await fetchDevnetAmmPoolQuote({
+      inputMint: params.inputStablecoinMint,
+      outputMint: params.outputTokenMint,
+      amountUsd: params.amountUsd,
+      marketReferencePriceUsd: refPriceUsd,
+      outputDecimals: outDecimals,
+      fetchImpl: params.dexFetchImpl,
+    });
+
+    if (!dexQuote.available || !dexQuote.quotePriceUsd || !dexQuote.expectedOutputRaw) {
+      return {
+        routeId,
+        quoteStatus: "unavailable",
+        marketReferencePriceUsd: refPriceUsd,
+        quotePriceUsd: null,
+        expectedSlippageBps: null,
+        priceImpactBps: dexQuote.priceImpactBps,
+        poolId: dexQuote.poolId,
+        inputMint: params.inputStablecoinMint,
+        outputMint: params.outputTokenMint,
+        inputAmountRaw,
+        expectedOutputRaw: "0",
+        quoteFetchedAt: observedIso,
+        quoteHash: createHash("sha256")
+          .update(`${params.coingeckoId}|${observedIso}|amm-unavailable`)
+          .digest("hex"),
+        note: `${dexQuote.reason} Use devnet-test-escrow for verified Devnet infrastructure execution.`,
+      };
+    }
+
+    const ammQuoteHash = createHash("sha256")
+      .update(
+        `${routeId}|${dexQuote.poolId}|${params.inputStablecoinMint}|${params.outputTokenMint}|${inputAmountRaw}|${dexQuote.expectedOutputRaw}|${observedIso}`
+      )
+      .digest("hex");
+
+    return {
+      routeId,
+      quoteStatus: "available",
+      marketReferencePriceUsd: refPriceUsd,
+      quotePriceUsd: dexQuote.quotePriceUsd,
+      expectedSlippageBps: dexQuote.expectedSlippageBps,
+      priceImpactBps: dexQuote.priceImpactBps,
+      poolId: dexQuote.poolId,
+      inputMint: params.inputStablecoinMint,
+      outputMint: params.outputTokenMint,
+      inputAmountRaw,
+      expectedOutputRaw: dexQuote.expectedOutputRaw,
+      quoteFetchedAt: observedIso,
+      quoteHash: ammQuoteHash,
+      note: dexQuote.reason,
+    };
+  }
+
   const quoteHash = createHash("sha256")
     .update(
       `${routeId}|${params.inputStablecoinMint}|${params.outputTokenMint}|${inputAmountRaw}|${refPriceUsd}|${observedIso}`
     )
     .digest("hex");
-
-  if (isAmmRoute) {
-    return {
-      routeId,
-      quoteStatus: "unavailable",
-      marketReferencePriceUsd: refPriceUsd,
-      quotePriceUsd: null,
-      expectedSlippageBps: null,
-      inputMint: params.inputStablecoinMint,
-      outputMint: params.outputTokenMint,
-      inputAmountRaw,
-      expectedOutputRaw: "0",
-      quoteFetchedAt: observedIso,
-      quoteHash,
-      note:
-        "No live Devnet AMM liquidity pool quote verifier exists for this pair; select devnet-test-escrow for verified Devnet execution or deploy an active Devnet pool.",
-    };
-  }
 
   return {
     routeId,
@@ -127,6 +168,8 @@ export async function fetchVerifiedExecutionQuote(params: {
     marketReferencePriceUsd: refPriceUsd,
     quotePriceUsd: refPriceUsd,
     expectedSlippageBps: 0,
+    priceImpactBps: 0,
+    poolId: null,
     inputMint: params.inputStablecoinMint,
     outputMint: params.outputTokenMint,
     inputAmountRaw,

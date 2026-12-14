@@ -235,6 +235,9 @@ export async function runDeliberationWorkflow(params: {
         status: "completed",
         modelId: analystResult.modelId,
         outputSummary: {
+          provider: analystResult.provider,
+          latencyMs: analystResult.latencyMs,
+          tokenUsage: analystResult.tokenUsage,
           recommendation: analystResult.output.recommendation,
           confidence: analystResult.output.confidence,
           evidenceCount: analystResult.evidenceSnapshots.length,
@@ -326,6 +329,9 @@ export async function runDeliberationWorkflow(params: {
         status: "completed",
         modelId: riskResult.modelId,
         outputSummary: {
+          provider: riskResult.provider,
+          latencyMs: riskResult.latencyMs,
+          tokenUsage: riskResult.tokenUsage,
           decision: riskResult.output.decision,
           classification: riskResult.output.classification,
           riskScore: riskResult.output.riskScore,
@@ -611,6 +617,9 @@ export async function runDeliberationWorkflow(params: {
         status: "completed",
         modelId: treasurerResult.modelId,
         outputSummary: {
+          provider: treasurerResult.provider,
+          latencyMs: treasurerResult.latencyMs,
+          tokenUsage: treasurerResult.tokenUsage,
           recommendation: treasurerResult.output.recommendation,
           proposedAllocationUsd: treasurerResult.output.proposedAllocationUsd,
           swapQuoteStatus: treasurerResult.output.swapQuoteStatus,
@@ -813,6 +822,9 @@ export async function runFullCommitteePipeline(params: {
     status: "completed",
     modelId: scan.modelId,
     outputSummary: {
+      provider: scan.provider ?? "deterministic",
+      latencyMs: scan.latencyMs ?? 0,
+      tokenUsage: scan.tokenUsage ?? null,
       opportunityId: topOpp.id,
       coingeckoId: topOpp.coingeckoId,
       discoveryScore: topOpp.discoveryScore,

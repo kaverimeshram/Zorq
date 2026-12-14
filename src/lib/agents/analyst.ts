@@ -1,6 +1,7 @@
 import { PublicKey, type Connection } from "@solana/web3.js";
 import {
   generateValidatedJsonWithRepair,
+  type LlmTokenUsage,
   type StructuredModelInvoker,
 } from "@/lib/agents/llm";
 import { insertAgentReport, insertEvidenceSnapshots } from "@/lib/db/intelligence-repo";
@@ -19,6 +20,9 @@ export interface AnalystExecutionResult {
   report: AgentReport;
   evidenceSnapshots: EvidenceSnapshot[];
   modelId: string;
+  provider: string;
+  latencyMs: number;
+  tokenUsage: LlmTokenUsage;
   discoveredSolanaMint: string | null;
 }
 
@@ -485,6 +489,9 @@ export async function runAnalystAgent(params: {
     report,
     evidenceSnapshots,
     modelId: generated.modelId,
+    provider: generated.provider,
+    latencyMs: generated.latencyMs,
+    tokenUsage: generated.tokenUsage,
     discoveredSolanaMint: effectiveMint ?? null,
   };
 }

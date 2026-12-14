@@ -31,11 +31,36 @@ export type StructuredModelInvoker = (params: {
   userPrompt: string;
 }) => Promise<string>;
 
+export interface LlmTokenUsage {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+}
+
 export interface StructuredGenerationResult<T> {
   data: T;
   modelId: string;
+  provider: "deterministic" | "openai" | "anthropic" | "gemini" | "custom";
+  latencyMs: number;
+  tokenUsage: LlmTokenUsage;
   usedFallback: boolean;
   attempts: number;
+}
+
+interface ProviderCallOutput {
+  text: string;
+  provider: "openai" | "anthropic" | "gemini";
+  modelId: string;
+  tokenUsage: LlmTokenUsage;
+}
+
+function defaultModelForProvider(
+  role: AgentKind,
+  provider: "openai" | "anthropic" | "gemini"
+): string {
+  if (provider === "openai") return role === "scout" ? "gpt-4o-mini" : "gpt-4o";
+  if (provider === "anthropic") return "claude-3-7-sonnet-latest";
+  return role === "scout" ? "gemini-2.5-flash" : "gemini-2.5-pro";
 }
 
 export function resolveAgentModelConfig(role: AgentKind): {
@@ -65,7 +90,10 @@ export function resolveAgentModelConfig(role: AgentKind): {
     if (lower.startsWith("gemini-") && env.geminiApiKey) {
       return { mode: "gemini", modelId: roleModelOverride };
     }
-    if ((lower.startsWith("gpt-") || lower.startsWith("o1") || lower.startsWith("o3")) && env.openaiApiKey) {
+    if (
+      (lower.startsWith("gpt-") || lower.startsWith("o1") || lower.startsWith("o3")) &&
+      env.openaiApiKey
+    ) {
       return { mode: "openai", modelId: roleModelOverride };
     }
   }
@@ -76,7 +104,7 @@ export function resolveAgentModelConfig(role: AgentKind): {
     }
     return {
       mode: "openai",
-      modelId: roleModelOverride ?? (role === "scout" ? "gpt-4o-mini" : "gpt-4o"),
+      modelId: roleModelOverride ?? defaultModelForProvider(role, "openai"),
     };
   }
 
@@ -89,7 +117,7 @@ export function resolveAgentModelConfig(role: AgentKind): {
     }
     return {
       mode: "anthropic",
-      modelId: roleModelOverride ?? "claude-3-7-sonnet-latest",
+      modelId: roleModelOverride ?? defaultModelForProvider(role, "anthropic"),
     };
   }
 
@@ -99,21 +127,31 @@ export function resolveAgentModelConfig(role: AgentKind): {
     }
     return {
       mode: "gemini",
-      modelId:
-        roleModelOverride ?? (role === "scout" ? "gemini-2.5-flash" : "gemini-2.5-pro"),
+      modelId: roleModelOverride ?? defaultModelForProvider(role, "gemini"),
     };
   }
 
   return { mode: "deterministic", modelId: `deterministic:${role}-v1` };
 }
 
-async function invokeConfiguredProvider(params: {
-  role: AgentKind;
+function getSecondaryConfiguredProviders(
+  primary: "openai" | "anthropic" | "gemini"
+): Array<"openai" | "anthropic" | "gemini"> {
+  const env = parseServerEnv();
+  const candidates: Array<{ p: "openai" | "anthropic" | "gemini"; key: string | null }> = [
+    { p: "openai", key: env.openaiApiKey },
+    { p: "anthropic", key: env.anthropicApiKey },
+    { p: "gemini", key: env.geminiApiKey },
+  ];
+  return candidates.filter((c) => c.p !== primary && Boolean(c.key)).map((c) => c.p);
+}
+
+async function callSingleProviderOnce(params: {
   modelId: string;
   mode: "openai" | "anthropic" | "gemini";
   systemPrompt: string;
   userPrompt: string;
-}): Promise<string> {
+}): Promise<ProviderCallOutput> {
   const env = parseServerEnv();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
@@ -138,12 +176,30 @@ async function invokeConfiguredProvider(params: {
         signal: controller.signal,
       });
       if (!res.ok) {
-        throw new Error(`OpenAI API failed with HTTP ${res.status}`);
+        const err = new Error(`OpenAI API failed with HTTP ${res.status}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
       }
-      const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const json = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          total_tokens?: number;
+        };
+      };
       const content = json.choices?.[0]?.message?.content;
       if (!content) throw new Error("OpenAI returned empty message content");
-      return content;
+      return {
+        text: content,
+        provider: "openai",
+        modelId: params.modelId,
+        tokenUsage: {
+          promptTokens: json.usage?.prompt_tokens ?? null,
+          completionTokens: json.usage?.completion_tokens ?? null,
+          totalTokens: json.usage?.total_tokens ?? null,
+        },
+      };
     }
 
     if (params.mode === "anthropic") {
@@ -164,12 +220,28 @@ async function invokeConfiguredProvider(params: {
         signal: controller.signal,
       });
       if (!res.ok) {
-        throw new Error(`Anthropic API failed with HTTP ${res.status}`);
+        const err = new Error(`Anthropic API failed with HTTP ${res.status}`);
+        (err as { status?: number }).status = res.status;
+        throw err;
       }
-      const json = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
+      const json = (await res.json()) as {
+        content?: Array<{ type?: string; text?: string }>;
+        usage?: { input_tokens?: number; output_tokens?: number };
+      };
       const text = json.content?.find((c) => c.type === "text")?.text;
       if (!text) throw new Error("Anthropic returned empty content");
-      return text;
+      const pt = json.usage?.input_tokens ?? null;
+      const ct = json.usage?.output_tokens ?? null;
+      return {
+        text,
+        provider: "anthropic",
+        modelId: params.modelId,
+        tokenUsage: {
+          promptTokens: pt,
+          completionTokens: ct,
+          totalTokens: pt !== null && ct !== null ? pt + ct : null,
+        },
+      };
     }
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -192,16 +264,84 @@ async function invokeConfiguredProvider(params: {
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(`Gemini API failed with HTTP ${res.status}`);
+      const err = new Error(`Gemini API failed with HTTP ${res.status}`);
+      (err as { status?: number }).status = res.status;
+      throw err;
     }
     const json = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        totalTokenCount?: number;
+      };
     };
     const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) throw new Error("Gemini returned empty content");
-    return text;
+    return {
+      text,
+      provider: "gemini",
+      modelId: params.modelId,
+      tokenUsage: {
+        promptTokens: json.usageMetadata?.promptTokenCount ?? null,
+        completionTokens: json.usageMetadata?.candidatesTokenCount ?? null,
+        totalTokens: json.usageMetadata?.totalTokenCount ?? null,
+      },
+    };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function invokeConfiguredProvider(params: {
+  role: AgentKind;
+  modelId: string;
+  mode: "openai" | "anthropic" | "gemini";
+  systemPrompt: string;
+  userPrompt: string;
+}): Promise<ProviderCallOutput> {
+  const env = parseServerEnv();
+
+  const tryWithTransientRetry = async (
+    targetMode: "openai" | "anthropic" | "gemini",
+    targetModelId: string
+  ): Promise<ProviderCallOutput> => {
+    try {
+      return await callSingleProviderOnce({
+        mode: targetMode,
+        modelId: targetModelId,
+        systemPrompt: params.systemPrompt,
+        userPrompt: params.userPrompt,
+      });
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 429 || status === 503 || status === 502) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return callSingleProviderOnce({
+          mode: targetMode,
+          modelId: targetModelId,
+          systemPrompt: params.systemPrompt,
+          userPrompt: params.userPrompt,
+        });
+      }
+      throw err;
+    }
+  };
+
+  try {
+    return await tryWithTransientRetry(params.mode, params.modelId);
+  } catch (primaryErr) {
+    if (env.committeeLlmMode === "auto" && env.allowAiProviderFallback) {
+      const secondaries = getSecondaryConfiguredProviders(params.mode);
+      for (const sec of secondaries) {
+        try {
+          return await tryWithTransientRetry(sec, defaultModelForProvider(params.role, sec));
+        } catch {
+          // Try next configured provider; never fall back to deterministic stubs
+        }
+      }
+    }
+    throw primaryErr;
   }
 }
 
@@ -223,6 +363,7 @@ export async function generateValidatedJsonWithRepair<T>(params: {
   deterministicBuilder: () => T;
   customInvoker?: StructuredModelInvoker;
 }): Promise<StructuredGenerationResult<T>> {
+  const startedAt = Date.now();
   const { mode, modelId } = resolveAgentModelConfig(params.request.role);
 
   if (mode === "deterministic" && !params.customInvoker) {
@@ -240,20 +381,30 @@ export async function generateValidatedJsonWithRepair<T>(params: {
     return {
       data: parsed.data,
       modelId,
+      provider: "deterministic",
+      latencyMs: Date.now() - startedAt,
+      tokenUsage: { promptTokens: null, completionTokens: null, totalTokens: null },
       usedFallback: true,
       attempts: 1,
     };
   }
 
   const effectiveModelId = params.customInvoker ? `custom:${params.request.role}` : modelId;
-  const invoke = async (prompt: string): Promise<string> => {
+  const invoke = async (prompt: string): Promise<ProviderCallOutput & { isCustom?: boolean }> => {
     if (params.customInvoker) {
-      return params.customInvoker({
+      const text = await params.customInvoker({
         role: params.request.role,
         modelId: effectiveModelId,
         systemPrompt: params.request.systemPrompt,
         userPrompt: prompt,
       });
+      return {
+        text,
+        provider: "openai",
+        modelId: effectiveModelId,
+        tokenUsage: { promptTokens: null, completionTokens: null, totalTokens: null },
+        isCustom: true,
+      };
     }
     if (mode === "deterministic") {
       throw new Error("Unexpected deterministic mode during external provider call");
@@ -271,10 +422,11 @@ export async function generateValidatedJsonWithRepair<T>(params: {
   let lastErrors: string[] = [];
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const raw = await invoke(prompt);
+    const output = await invoke(prompt);
+    const usedModel = output.isCustom ? effectiveModelId : output.modelId;
     let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(extractJsonObject(raw));
+      parsedJson = JSON.parse(extractJsonObject(output.text));
     } catch (err) {
       lastErrors = [
         `Invalid JSON: ${err instanceof Error ? err.message : "parse error"}`,
@@ -285,7 +437,7 @@ export async function generateValidatedJsonWithRepair<T>(params: {
       }
       throw new AgentOutputValidationError(
         params.request.role,
-        effectiveModelId,
+        usedModel,
         `${params.request.role} returned invalid JSON after 1 repair attempt`,
         lastErrors
       );
@@ -295,7 +447,10 @@ export async function generateValidatedJsonWithRepair<T>(params: {
     if (validated.success) {
       return {
         data: validated.data,
-        modelId: effectiveModelId,
+        modelId: usedModel,
+        provider: output.isCustom ? "custom" : output.provider,
+        latencyMs: Date.now() - startedAt,
+        tokenUsage: output.tokenUsage,
         usedFallback: false,
         attempts: attempt,
       };

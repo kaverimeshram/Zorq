@@ -23,4 +23,9 @@
 - Restricted small-auto Devnet executor keypair with vault separation invariant, Devnet preflight `simulateTransaction`, `prepared_message_sha256` execution binding, committee mutex lock, and `/transactions` Explorer UI.
 
 ## Milestone 5 — Complete End-to-End Integration & Polish (Complete)
-- Complete 8-page Institutional UI (`/`, `/committee`, `/opportunities`, `/proposals/[id]`, `/treasury`, `/governance`, `/transactions`, `/audit`), committee-wide audit hash verification, 44 automated unit/security/E2E tests, and Pro Judge `APPROVED` sign-off.
+- Complete 8-page Institutional UI (`/`, `/committee`, `/opportunities`, `/proposals/[id]`, `/treasury`, `/governance`, `/transactions`, `/audit`), committee-wide audit hash verification, 53 automated unit/security/E2E tests, and Pro Judge `APPROVED` sign-off.
+
+## Milestone 6 — Live Integration Hardening (In Progress)
+- `@sqds/multisig` v2.1.4 installed; `src/lib/solana/squads-v4-sdk.ts` provides official-SDK Multisig decode plus `multisigCreateV2` / `vaultTransactionCreate` / `proposalCreate` / `proposalApprove` / `vaultTransactionExecute` builders; `scripts/squads-devnet-setup.mjs` deploys a real Devnet multisig (pending funded creator wallet).
+- `scripts/devnet-setup.mjs` generates throwaway Devnet committee identities and writes `.env.local`; `scripts/live-e2e.mjs` drives the real API with Ed25519-signed wallet auth.
+- Live-verified in this environment: CoinGecko market data, Solana Devnet RPC (genesis-verified), Scout→Analyst→Risk→Policy pipeline, replay-proof auth, deterministic policy BLOCKED path. Blocked externally: Supabase project credentials, LLM provider keys, Devnet wallet funding (public faucet closed; use faucet.solana.com).

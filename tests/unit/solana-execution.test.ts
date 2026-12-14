@@ -63,6 +63,12 @@ describe("Solana Quotes, Squads v4 Inspection & Devnet Executor", () => {
       policy: TEST_POLICY,
       coingecko: cg,
       preferredRouteId: "devnet-amm",
+      dexFetchImpl: vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: { data: [] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      ),
       nowMs: FIXED_NOW,
     });
     expect(ammQuote.quoteStatus).toBe("unavailable");
