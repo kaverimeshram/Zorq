@@ -7,6 +7,7 @@ import {
   type Connection,
 } from "@solana/web3.js";
 import {
+  buildApproveAndExecuteInstructions,
   buildAtomicVaultExecutionInstructions,
   inspectMultisigWithSdk,
   isSquadsV4SdkAvailable,
@@ -377,6 +378,8 @@ export async function buildSquadsVaultTransferTransaction(params: {
   amountRaw: bigint;
   proposalId: string;
   quoteHash: string;
+  /** "propose" (multisig threshold >= 2): create, propose and approve only; another member executes. */
+  phase?: "atomic" | "propose";
 }): Promise<{
   serializedTxBase64: string;
   squadsProposalPda: string;
@@ -405,6 +408,7 @@ export async function buildSquadsVaultTransferTransaction(params: {
     innerInstructions: [transferIx],
     recentBlockhash: blockhash,
     memo: `klyro:${params.proposalId}`,
+    phase: params.phase,
   });
 
   const tx = new Transaction({ recentBlockhash: blockhash, feePayer: member });
@@ -430,13 +434,61 @@ export async function buildSquadsVaultTransferTransaction(params: {
 }
 
 /**
+ * Second signature on a 2-of-2 vault transaction: the other member approves the
+ * existing Squads proposal and executes it in one transaction.
+ */
+export async function buildSquadsApproveAndExecuteTransaction(params: {
+  connection: Connection;
+  member: string;
+  multisigAddress: string;
+  transactionIndex: number;
+  proposalId: string;
+  quoteHash: string;
+}): Promise<{ serializedTxBase64: string; squadsProposalPda: string }> {
+  const member = new PublicKey(params.member);
+  const built = await buildApproveAndExecuteInstructions({
+    connection: params.connection,
+    multisigPda: new PublicKey(params.multisigAddress),
+    transactionIndex: BigInt(params.transactionIndex),
+    member,
+  });
+  const { blockhash } = await params.connection.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ recentBlockhash: blockhash, feePayer: member });
+  tx.add(
+    ...built.instructions,
+    new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: member, isSigner: true, isWritable: false }],
+      data: Buffer.from(
+        JSON.stringify({
+          app: "klyro",
+          step: "second_approval",
+          proposalId: params.proposalId,
+          quoteHash: params.quoteHash.slice(0, 16),
+        }),
+        "utf8"
+      ),
+    })
+  );
+  return {
+    serializedTxBase64: tx
+      .serialize({ requireAllSignatures: false, verifySignatures: false })
+      .toString("base64"),
+    squadsProposalPda: built.proposalPda.toBase58(),
+  };
+}
+
+/**
  * Autonomous small-trade execution through a Squads v4 spending limit: the agent's
  * executor key may move at most the limit's amount per period, only to the limit's
  * destinations, straight from the multisig vault. Squads enforces the cap on chain.
  */
 export async function buildSquadsSpendingLimitTransferTransaction(params: {
   connection: Connection;
-  executorKeypair: Keypair;
+  /** Signs server-side (agent mandate). Omit and pass `member` to return an unsigned tx for a wallet. */
+  executorKeypair?: Keypair;
+  member?: string;
+  memoMode?: "agent_mandate" | "chair_mandate";
   multisigAddress: string;
   spendingLimitAddress: string;
   stablecoinMint: string;
@@ -452,13 +504,15 @@ export async function buildSquadsSpendingLimitTransferTransaction(params: {
   const spendingLimit = new PublicKey(params.spendingLimitAddress);
   const mint = new PublicKey(params.stablecoinMint);
   const destination = new PublicKey(params.recipientOwner);
-  const executor = params.executorKeypair.publicKey;
+  const executor =
+    params.executorKeypair?.publicKey ?? (params.member ? new PublicKey(params.member) : null);
+  if (!executor) throw new Error("Spending-limit transfer needs an executor keypair or member address.");
 
   const limit = await sdk.accounts.SpendingLimit.fromAccountAddress(params.connection, spendingLimit);
   if (!limit.multisig.equals(multisigPda)) throw new Error("Spending limit belongs to a different multisig.");
   if (!limit.mint.equals(mint)) throw new Error("Spending limit is for a different mint than the treasury stablecoin.");
   if (!limit.members.some((m) => m.equals(executor))) {
-    throw new Error("Executor key is not a member of the Squads spending limit.");
+    throw new Error(`${executor.toBase58()} is not a member of the Squads spending limit.`);
   }
   if (limit.destinations.length > 0 && !limit.destinations.some((d) => d.equals(destination))) {
     throw new Error("Escrow recipient is not an allowed destination of the Squads spending limit.");
@@ -496,7 +550,7 @@ export async function buildSquadsSpendingLimitTransferTransaction(params: {
       data: Buffer.from(
         JSON.stringify({
           app: "klyro",
-          mode: "agent_mandate",
+          mode: params.memoMode ?? "agent_mandate",
           proposalId: params.proposalId,
           quoteHash: params.quoteHash.slice(0, 16),
         }),
@@ -504,9 +558,11 @@ export async function buildSquadsSpendingLimitTransferTransaction(params: {
       ),
     })
   );
-  tx.sign(params.executorKeypair);
+  if (params.executorKeypair) tx.sign(params.executorKeypair);
   return {
-    serializedTxBase64: tx.serialize().toString("base64"),
+    serializedTxBase64: tx
+      .serialize({ requireAllSignatures: Boolean(params.executorKeypair), verifySignatures: false })
+      .toString("base64"),
     vaultPda: deriveSquadsVaultPda(multisigPda, limit.vaultIndex).toBase58(),
   };
 }

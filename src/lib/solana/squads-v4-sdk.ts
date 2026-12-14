@@ -325,6 +325,8 @@ export async function buildAtomicVaultExecutionInstructions(params: {
   recentBlockhash: string;
   vaultIndex?: number;
   memo?: string;
+  /** "propose" stops after the member's approval so other members can approve and execute later. */
+  phase?: "atomic" | "propose";
 }): Promise<{
   instructions: TransactionInstruction[];
   vaultPda: PublicKey;
@@ -377,6 +379,10 @@ export async function buildAtomicVaultExecutionInstructions(params: {
     programId,
   });
 
+  if (params.phase === "propose") {
+    return { instructions: [createIx, proposalIx, approveIx], vaultPda, transactionPda, proposalPda };
+  }
+
   // The vault transaction account does not exist yet, so derive the execute
   // accounts from the same compiled message the create instruction stores.
   const messageBytes = sdk.utils.transactionMessageToMultisigTransactionMessageBytes({
@@ -409,4 +415,41 @@ export async function buildAtomicVaultExecutionInstructions(params: {
     transactionPda,
     proposalPda,
   };
+}
+
+/**
+ * Second-member instructions for a vault transaction that already exists on chain:
+ * approve its proposal and, once the threshold is met, execute it.
+ */
+export async function buildApproveAndExecuteInstructions(params: {
+  connection: Connection;
+  multisigPda: PublicKey;
+  transactionIndex: bigint;
+  member: PublicKey;
+}): Promise<{ instructions: TransactionInstruction[]; proposalPda: PublicKey }> {
+  const sdk = await loadSquadsV4Sdk();
+  if (!sdk) throw new Error("@sqds/multisig SDK is not installed.");
+  const programId = sdk.PROGRAM_ID;
+  const [proposalPda] = sdk.pda.getProposalPda({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    programId,
+  });
+  const approveIx = sdk.instructions.proposalApprove({
+    multisigPda: params.multisigPda,
+    transactionIndex: params.transactionIndex,
+    member: params.member,
+    programId,
+  });
+  const { instruction: executeIx, lookupTableAccounts } = await sdk.instructions.vaultTransactionExecute({
+    connection: params.connection,
+    multisigPda: params.multisigPda,
+    member: params.member,
+    transactionIndex: params.transactionIndex,
+    programId,
+  });
+  if (lookupTableAccounts.length > 0) {
+    throw new Error("Vault transactions with address lookup tables are not supported.");
+  }
+  return { instructions: [approveIx, executeIx], proposalPda };
 }

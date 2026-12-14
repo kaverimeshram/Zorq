@@ -30,6 +30,7 @@ export const solanaPubkeySchema = z
 export const ScanOpportunitiesBodySchema = z.object({
   maxCandidates: z.number().int().min(1).max(5).default(3),
   promoteTopCandidate: z.boolean().default(false),
+  scope: z.enum(["long_tail", "allowlist"]).default("long_tail"),
 });
 
 export const CreateProposalBodySchema = z.object({

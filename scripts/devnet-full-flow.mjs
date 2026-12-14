@@ -114,7 +114,7 @@ async function main() {
   if (!proposalId) {
     const scan = step("Scout scan", await api("POST", "/api/opportunities/scan", {
       kp: chair, action: "SCAN_OPPORTUNITIES", targetId: committeeId,
-      body: { maxCandidates: 3, promoteTopCandidate: true },
+      body: { maxCandidates: 3, promoteTopCandidate: true, scope: process.env.SCOUT_SCOPE || "allowlist" },
     }), (b) => ({ candidates: (b.opportunities ?? b.candidates ?? []).map((o) => o.tokenSymbol ?? o.symbol), promoted: b.promotedProposal?.id ?? b.promotedProposal?.proposal?.id }));
     proposalId = scan.body?.promotedProposal?.id ?? scan.body?.promotedProposal?.proposal?.id;
     if (!proposalId) throw new Error("Scout did not promote a proposal");
@@ -125,7 +125,8 @@ async function main() {
   let status = bundle?.proposal?.status ?? bundle?.status;
   if (!["awaiting_approval", "approved", "approved_auto", "executed"].includes(status)) {
     step("deliberate", await api("POST", `/api/proposals/${proposalId}/deliberate`, {
-      kp: chair, action: "DELIBERATE_PROPOSAL", targetId: proposalId, body: {},
+      kp: chair, action: "DELIBERATE_PROPOSAL", targetId: proposalId,
+      body: process.env.AMOUNT_USD ? { proposedAmountUsd: Number(process.env.AMOUNT_USD) } : {},
     }), (b) => ({
       status: b.proposal?.status ?? b.status,
       analyst: b.analyst?.output?.recommendation ?? b.analystReport?.recommendation,
@@ -153,26 +154,30 @@ async function main() {
     }
   }
 
-  const prep = step("prepare-tx", await api("POST", `/api/proposals/${proposalId}/prepare-tx`, {
-    kp: chair, action: "PREPARE_TX", targetId: proposalId, body: { network: "devnet" },
-  }), (b) => ({ ...b, transaction: { ...(b.transaction ?? {}), preparedTxBase64: undefined }, serializedTxBase64: undefined }));
-  const tx = prep.body?.transaction;
-  if (!tx?.id) return;
+  // A 2-of-2 Squads vault needs two rounds: Chair creates+approves, then the Signer approves+executes.
+  for (const [who, kp] of [["Chair", chair], ["Signer", signer]]) {
+    const prep = step(`prepare-tx (${who})`, await api("POST", `/api/proposals/${proposalId}/prepare-tx`, {
+      kp, action: "PREPARE_TX", targetId: proposalId, body: { network: "devnet", feePayer: kp.publicKey.toBase58() },
+    }), (b) => ({ ...b, transaction: { ...(b.transaction ?? {}), preparedTxBase64: undefined }, serializedTxBase64: undefined }));
+    const tx = prep.body?.transaction;
+    if (!tx?.id) return;
 
-  step("simulate-tx", await api("POST", `/api/proposals/${proposalId}/simulate-tx`, {
-    kp: chair, action: "SIMULATE_TX", targetId: tx.id, body: { transactionId: tx.id },
-  }));
+    step(`simulate-tx (${who})`, await api("POST", `/api/proposals/${proposalId}/simulate-tx`, {
+      kp, action: "SIMULATE_TX", targetId: tx.id, body: { transactionId: tx.id },
+    }));
 
-  const body = { transactionId: tx.id, network: "devnet" };
-  if (tx.executionMode !== "restricted_auto") {
-    const unsigned = prep.body.serializedTxBase64 ?? tx.preparedTxBase64;
-    const t = Transaction.from(Buffer.from(unsigned, "base64"));
-    t.partialSign(chair);
-    body.signedTxBase64 = t.serialize().toString("base64");
+    const body = { transactionId: tx.id, network: "devnet" };
+    if (tx.executionMode !== "restricted_auto") {
+      const unsigned = prep.body.serializedTxBase64 ?? tx.preparedTxBase64;
+      const t = Transaction.from(Buffer.from(unsigned, "base64"));
+      t.partialSign(kp);
+      body.signedTxBase64 = t.serialize().toString("base64");
+    }
+    const exec = step(`execute (${who})`, await api("POST", `/api/proposals/${proposalId}/execute`, {
+      kp, action: "EXECUTE_TX", targetId: tx.id, body,
+    }), (b) => ({ signature: b.signature, explorerUrl: b.explorerUrl, squadsTxStatus: b.transaction?.squadsTxStatus, status: b.transaction?.status }));
+    if (exec.body?.transaction?.squadsTxStatus !== "awaiting_second_approval") break;
   }
-  step("execute", await api("POST", `/api/proposals/${proposalId}/execute`, {
-    kp: chair, action: "EXECUTE_TX", targetId: tx.id, body,
-  }));
   step("audit", await api("GET", "/api/audit?limit=3"), (b) => ({ chainValid: b.chainValid, latest: (b.events ?? []).slice(0, 3).map((e) => e.eventType ?? e.action) }));
 }
 

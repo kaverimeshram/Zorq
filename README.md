@@ -13,8 +13,10 @@ Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** tr
 
 ### The agent's mandate
 - **Up to $25:** the agent trades by itself through a Squads v4 **spending limit** (25 tUSDC per day, only to the escrow). Solana enforces the cap, so a leaked agent key can't move more.
-- **Up to $100:** the Chair signs.
-- **Above $100:** two signers.
+- **Up to $100:** the Chair signs alone, through a second spending limit that only the Chair can use (100 tUSDC per day, escrow only).
+- **Above $100:** both members must approve. The Squads multisig is **2-of-2**, so Solana rejects the vault transaction until the second signer approves it.
+
+Every tier is enforced by Squads on chain, not only by the app.
 
 Autopilot (`/api/agents/autopilot`) runs daily on Vercel Cron, or a Chair/Signer can trigger it manually. Every run is written to the audit log.
 
@@ -28,7 +30,10 @@ Klyro sits in between. Agents do the research work and leave a cited paper trail
 
 | What | Link |
 |---|---|
-| Squads v4 multisig created (1-of-2, Chair + Signer) | [tx](https://explorer.solana.com/tx/47aPb34xUii4J2eyeRHGYsTP7jsXbXMVuNM4Cbohbz6ommpXAq5Hy26uZktRnBJC77pQY6z1D1TFxFARZMxFNTuF?cluster=devnet) · multisig `CjvRYpz9TfrX33irqhcY9cjm69WPxGsMyaJAq9Pryyp7` |
+| Squads v4 multisig created (Chair + Signer) | [tx](https://explorer.solana.com/tx/47aPb34xUii4J2eyeRHGYsTP7jsXbXMVuNM4Cbohbz6ommpXAq5Hy26uZktRnBJC77pQY6z1D1TFxFARZMxFNTuF?cluster=devnet) · multisig `CjvRYpz9TfrX33irqhcY9cjm69WPxGsMyaJAq9Pryyp7` |
+| Multisig raised to **2-of-2** and a Chair-only spending limit (100 tUSDC/day, escrow only) added, in one Squads config transaction | [tx](https://explorer.solana.com/tx/5tQT2sfibRKsaUssrPb9NWhRDRqZFZr7cMgXwLBebeZxthfnSomzQhLYYhKCu1Z2P3tfoZbVK6tLBGKnmRBJaAFS?cluster=devnet) · limit `FHfPpvEZ5pcJXB5PrsWbECros6vk4KAxfRfPDKDkZa8B` |
+| Chair-only trade ($50) through the Chair spending limit | [tx](https://explorer.solana.com/tx/4n7Vm9dZhyCyWZuM6n4RU2zSgYra6gVA7mkSAZv82eGRQJn2WNmWSDLvSY6iEaT75pK1sCeWsbgQAoo22YPxJd9L?cluster=devnet) |
+| $105 trade under 2-of-2: the Chair creates, proposes and approves the vault transaction (1 of 2, nothing moves) → the Signer approves and executes it from the proposal page | [Chair tx](https://explorer.solana.com/tx/2v2nhKCNKBxtDh6jNVvNTXM54yJ3uCNP6Sa3UFLsMvS9kYkKsYADGavDVjDvyCfinkKRip3Z81Mnrng2HA1GcmYp?cluster=devnet) · [Signer tx](https://explorer.solana.com/tx/4H2kXPtiLEkG8vTU2LxDYtfYnAVpqTViHNCr8hAUwEiKSoSN6xVQnLPu2C7myJbLJpkFRMX2vrMrUgHMseeni2Uh?cluster=devnet) |
 | Approved proposal executed through the Squads vault (create → propose → approve → execute, vault pays 25 tUSDC to the swap escrow) | [tx](https://explorer.solana.com/tx/4L6SLr9zGG2eCY9DC9oHJasCovJ6LajxNaMXUmKUSufPMoybcYjpakvDeeL6qjyhqAhqj1Yy6tgT9pfgk1cbcT2i?cluster=devnet) |
 | Second governed execution | [tx](https://explorer.solana.com/tx/4v3SHWfCUiW3rJZDTHvRyYX7Hv2jVLBbca4E6vLxq5384ZVnC4Z5cdVjEp2VTDAN9WmKSHcuJ4iUd4gpnuRtEuzG?cluster=devnet) |
 | Squads spending limit added (25 tUSDC/day, restricted executor, escrow-only destination) | [tx](https://explorer.solana.com/tx/4BEDQCi71WMbJkHeJ8xbbZzt7nB1ZbcY4S9s4g7e4x2tYA2bJ6M3Zc8mGRRZ8SNDYDerPyfR2xERET1mrwq3aJwT?cluster=devnet) · limit `GD7QDzveNdQM3aUGqRvQQA6RqiPKgeyR3LTowFB8YKPA` |
@@ -45,18 +50,19 @@ Scout ──► Analyst ──► Risk ──► Treasurer ──► Policy engi
                         theses     live quote                                        on Devnet
 ```
 
-1. **Scout** scans CoinGecko markets and trending data and promotes candidates into proposals.
+1. **Scout** scans CoinGecko's trending Solana DEX pools (`/onchain/networks/solana/trending_pools`) for long-tail tokens, plus markets and trending data, and promotes candidates into proposals. Autopilot keeps Scout to the policy allowlist, so the agent never acts alone on a long-tail token.
 2. **Analyst** writes the thesis. Every claim cites an evidence snapshot (endpoint, value, timestamp). Missing data is reported as unavailable, never guessed.
 3. **Risk** independently challenges the thesis and can reject it: thin DEX liquidity, top-10 holder concentration, honeypot flags, active mint or freeze authority, drawdown, price staleness.
 4. **Treasurer** sizes the trade against the live treasury balance and a fresh quote.
 5. **Policy engine** (plain TypeScript, no model) checks trade size, exposure, stablecoin reserve, slippage, price age and the daily limit, then decides who must approve.
 6. **Humans** vote with wallet-signed requests. Up to $100 needs the Chair; above $100 needs the Chair and a second signer. Restricted auto-execution (≤ $25) is off by default.
-7. **Execution**: the Chair signs one transaction that creates the Squads vault transaction, opens and approves its proposal, and executes it. The vault moves stablecoin to the execution escrow, and a memo anchors the proposal ID and quote hash. The receipt and every step land in a hash-chained audit log.
+7. **Execution**: up to $100 the Chair signs one Squads spending-limit transfer. Above $100 the Chair signs a transaction that creates the Squads vault transaction, opens its proposal and approves it; the second signer then approves and executes it from the same proposal page. The vault moves stablecoin to the execution escrow, and a memo anchors the proposal ID and quote hash. The receipt and every step land in a hash-chained audit log.
 
 ### CoinGecko data the agents use
 
 | Endpoint | Used by | For |
 |---|---|---|
+| `/onchain/networks/solana/trending_pools` | Scout | Long-tail discovery: tokens trending on Solana DEXes, with pool liquidity and mint |
 | `/coins/markets`, `/search/trending` | Scout | Candidate discovery |
 | `/coins/{id}`, `/coins/{id}/market_chart` | Analyst, Risk | Price, market cap, volume, ticker spread, 30-day drawdown and volatility |
 | `/simple/price` | Treasurer | Fresh quote for sizing (stale prices fail closed) |
@@ -130,7 +136,6 @@ Unit tests cover the policy engine, wallet-auth replay protection, CoinGecko par
 ## Limitations
 
 - **Devnet only.** Execution moves test stablecoin from the Squads vault to an escrow account instead of swapping on a DEX, because Devnet has no liquid pool for the test token.
-- **Single-transaction execution needs an on-chain threshold of 1.** The app enforces the two-person rule above $100 off-chain; with a higher Squads threshold, the trade falls back to a memo-anchored record and the vault transaction has to be approved in Squads.
 - **Rate limits are per server process.** Use a shared store for multi-instance production.
 
 ## Project structure

@@ -58,6 +58,7 @@ export function ProposalDetailClient({
 
   const committeeId = bundle.proposal.committeeId;
   const latestTx = bundle.transactions[0] ?? null;
+  const awaitingSecondSigner = latestTx?.squadsTxStatus === "awaiting_second_approval";
   const effectivePreparedB64 = latestTx?.preparedTxBase64 ?? preparedPayloadB64 ?? null;
 
   async function reloadBundle() {
@@ -357,11 +358,16 @@ export function ProposalDetailClient({
       });
       const json = (await res.json()) as {
         signature?: string;
+        transaction?: { squadsTxStatus?: string | null };
         error?: { message?: string };
       };
       if (!res.ok) throw new Error(json.error?.message ?? "Devnet execution failed");
       await reloadBundle();
-      setActionMsg(`Confirmed on Solana Devnet: ${json.signature}`);
+      setActionMsg(
+        json.transaction?.squadsTxStatus === "awaiting_second_approval"
+          ? `Your Squads approval is on chain (${json.signature?.slice(0, 12)}…). The vault needs 2 of 2: the other signer opens this proposal and clicks "Second signer: prepare approval" to approve and execute.`
+          : `Confirmed on Solana Devnet: ${json.signature}`
+      );
     } catch (err) {
       await reloadBundle().catch(() => undefined);
       setErrorMsg(err instanceof Error ? err.message : "Execution failed");
@@ -569,7 +575,7 @@ export function ProposalDetailClient({
 
             {["approved", "approved_auto"].includes(bundle.proposal.status) ? (
               <>
-                {!latestTx || latestTx.status === "failed" ? (
+                {!latestTx || latestTx.status === "failed" || awaitingSecondSigner ? (
                   <button
                     type="button"
                     disabled={running}
@@ -577,14 +583,21 @@ export function ProposalDetailClient({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-ember/40 bg-ember/15 px-3.5 py-1.5 font-semibold text-ember-ink hover:bg-ember/25 disabled:opacity-50"
                   >
                     <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{latestTx?.status === "failed" ? "Re-Prepare Devnet Tx" : "Prepare Devnet Tx"}</span>
+                    <span>
+                      {awaitingSecondSigner
+                        ? "Second signer: prepare approval"
+                        : latestTx?.status === "failed"
+                          ? "Re-Prepare Devnet Tx"
+                          : "Prepare Devnet Tx"}
+                    </span>
                   </button>
                 ) : null}
 
                 {latestTx &&
                 latestTx.status !== "failed" &&
                 latestTx.simulationStatus !== "passed" &&
-                latestTx.status !== "confirmed" ? (
+                latestTx.status !== "confirmed" &&
+                !awaitingSecondSigner ? (
                   <button
                     type="button"
                     disabled={running}
@@ -621,6 +634,12 @@ export function ProposalDetailClient({
                   </button>
                 ) : null}
               </>
+            ) : null}
+
+            {awaitingSecondSigner ? (
+              <span className="text-[11px] text-warning">
+                1 of 2 Squads approvals on chain. Waiting for the second signer.
+              </span>
             ) : null}
 
             {latestTx?.explorerUrl ? (

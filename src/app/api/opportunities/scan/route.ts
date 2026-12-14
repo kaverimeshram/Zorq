@@ -47,6 +47,7 @@ export async function POST(request: Request) {
       policy: overview.activePolicy,
       coingecko: getCoinGeckoClient(),
       maxCandidates: parsed.data.maxCandidates,
+      scope: parsed.data.scope,
       forceRefresh: true,
     });
 
