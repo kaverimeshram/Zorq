@@ -1,23 +1,35 @@
+import Link from "next/link";
+import { z } from "zod";
+import { ProposalDetailClient } from "@/components/proposals/ProposalDetailClient";
+import { getCommitteeProposalBundle } from "@/lib/db/intelligence-repo";
+
+export const dynamic = "force-dynamic";
+
+const UuidSchema = z.string().uuid();
+
 export default async function ProposalDetailsPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-50">Proposal Details</h1>
-        <p className="mt-1 font-mono text-xs text-slate-400">Proposal ID: {id}</p>
-      </div>
+  const bundle = UuidSchema.safeParse(id).success
+    ? await getCommitteeProposalBundle(id)
+    : null;
 
-      <section className="rounded-xl border border-slate-800 bg-[#111827] p-6">
-        <h2 className="text-base font-semibold text-slate-100">Milestone 2–4 Deliverable</h2>
-        <p className="mt-2 text-sm text-slate-300">
-          Full investment thesis, Analyst report, Risk Agent objections, Treasurer execution quote, and Human Chair
-          approval controls will appear here as Milestones 2–4 are implemented.
+  if (!bundle) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold text-slate-50">Proposal Not Found</h1>
+        <p className="text-sm text-slate-400">
+          No persisted proposal was found for ID <code className="font-mono">{id}</code>.
         </p>
-      </section>
-    </div>
-  );
+        <Link href="/committee" className="text-sm font-medium text-sky-400 hover:underline">
+          ← Return to Committee Room
+        </Link>
+      </div>
+    );
+  }
+
+  return <ProposalDetailClient initialBundle={bundle} />;
 }

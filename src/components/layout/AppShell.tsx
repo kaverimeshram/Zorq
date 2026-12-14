@@ -151,7 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="border-t border-slate-800/80 bg-[#0b101d] px-4 py-4 text-xs text-slate-400 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <span>AI Investment Committee — Milestone 1 Foundation</span>
+          <span>AI Investment Committee — Milestone 2 Intelligence Layer</span>
           <span>Solana Devnet Only · Real-money Mainnet execution disabled</span>
         </div>
       </footer>

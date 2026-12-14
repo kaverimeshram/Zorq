@@ -7,7 +7,7 @@ import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
-import { parsePublicEnv } from "@/lib/config/env";
+import { parsePublicEnv } from "@/lib/config/public-env";
 
 export function WalletProviders({ children }: { children: React.ReactNode }) {
   // Pass explicit NEXT_PUBLIC_* keys so Next.js inlines them in the client bundle,

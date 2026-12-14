@@ -15,22 +15,22 @@ const AGENT_PIPELINE_STATUS = [
   {
     name: "Scout Agent",
     role: "Opportunity discovery (CoinGecko)",
-    status: "Scheduled for Milestone 2",
+    status: "Active (Milestone 2)",
   },
   {
     name: "Analyst Agent",
     role: "Evidence-backed due diligence",
-    status: "Scheduled for Milestone 2",
+    status: "Active (Milestone 2)",
   },
   {
     name: "Risk Agent",
     role: "Independent adversarial challenge",
-    status: "Scheduled for Milestone 2",
+    status: "Active (Milestone 2)",
   },
   {
     name: "Treasurer Agent",
-    role: "Quote verification & tx preparation",
-    status: "Scheduled for Milestone 4",
+    role: "Allocation prep (no M2 execution)",
+    status: "Prep Only (Milestone 2)",
   },
 ] as const;
 
@@ -124,7 +124,8 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
                   Set <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
                   <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> in{" "}
                   <code className="font-mono">.env.local</code> and run{" "}
-                  <code className="font-mono">supabase/migrations/0001_init.sql</code> to persist committee state.
+                  <code className="font-mono">supabase/migrations/0001_init.sql</code> +{" "}
+                  <code className="font-mono">0002_milestone2_intelligence.sql</code> to persist committee state.
                 </>
               )}{" "}
               Solana Devnet RPC inspection remains live when vault addresses are configured.
@@ -167,7 +168,7 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
           <p className="mt-2 text-2xl font-bold tracking-tight text-slate-50">
             {overview.stats.activeProposals}
           </p>
-          <p className="mt-1 text-xs text-slate-400">Discovery &amp; deliberation launch in Milestone 2</p>
+          <p className="mt-1 text-xs text-slate-400">CoinGecko discovery &amp; committee deliberation active</p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-[#111827] p-4">
@@ -186,7 +187,7 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Current Treasury Policy */}
-        <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+        <section className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-slate-100">Current Treasury Policy</h2>
             <Link href="/treasury" className="text-xs font-medium text-sky-400 hover:text-sky-300">
@@ -231,7 +232,7 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
         </section>
 
         {/* Agent Activity */}
-        <section className="rounded-xl border border-slate-800 bg-[#111827] p-5">
+        <section className="min-w-0 rounded-xl border border-slate-800 bg-[#111827] p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-slate-100">Agent Activity</h2>
             <Link href="/committee" className="text-xs font-medium text-sky-400 hover:text-sky-300">
@@ -288,7 +289,7 @@ export function DashboardClient({ initialOverview, initialSnapshot }: DashboardC
               {overview.recentProposals.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-slate-400">
-                    No proposals created yet. Scout discovery and Analyst vs. Risk deliberation launch in Milestone 2.
+                    No proposals created yet. Scan CoinGecko in Opportunities or run the workflow in the Committee Room.
                   </td>
                 </tr>
               ) : (
