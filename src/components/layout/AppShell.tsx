@@ -14,7 +14,7 @@ const WalletMultiButton = dynamic(
 );
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard" },
+  { href: "/dashboard", label: "Dashboard" },
   { href: "/committee", label: "Committee Room" },
   { href: "/opportunities", label: "Opportunities" },
   { href: "/treasury", label: "Treasury" },
@@ -44,8 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
               {NAV_ITEMS.map((item) => {
-                const active =
-                  item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                const active = pathname.startsWith(item.href);
                 return (
                   <Link
                     key={item.href}
@@ -75,8 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="k-dashed-top flex items-center gap-1 overflow-x-auto px-4 py-2 lg:hidden"
         >
           {NAV_ITEMS.map((item) => {
-            const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            const active = pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}

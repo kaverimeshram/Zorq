@@ -16,12 +16,28 @@ function Svg({ className, title, children }: AvatarProps & { children: React.Rea
   );
 }
 
-export function KlyroMark(props: AvatarProps) {
+export function KlyroMark({ animated, ...props }: AvatarProps & { animated?: boolean }) {
   return (
     <Svg {...props}>
-      <path d="M14 8h22c12 0 20 8 20 20s-8 20-20 20h-8v10H14z" fill="var(--color-ember)" />
-      <rect x="26" y="20" width="5" height="11" rx="2.5" fill="var(--color-ink)" />
-      <rect x="38" y="20" width="5" height="11" rx="2.5" fill="var(--color-ink)" />
+      <path
+        fill="var(--color-ember)"
+        d="M5 15C5 8 9 5 15 5S25 8 25 15V24L40 8Q47 1 54 8Q60 14 53 21L41 32L54 44Q61 51 54 57Q47 63 40 56L25 40V49C25 56 21 59 15 59S5 56 5 49Z"
+      />
+      <path
+        className="k-check"
+        d="m47 32 4.5 4.5L61 26"
+        fill="none"
+        stroke="#287650"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {animated && (
+        <g fill="var(--color-ink)">
+          <rect className="eye" x="11" y="26" width="4.5" height="9" rx="2.25" />
+          <rect className="eye" x="21" y="26" width="4.5" height="9" rx="2.25" />
+        </g>
+      )}
     </Svg>
   );
 }
@@ -59,7 +75,13 @@ function Risk(props: AvatarProps) {
       <path d="M20 24l8 4M44 24l-8 4" stroke="var(--color-ink)" strokeWidth="3.5" strokeLinecap="round" />
       <rect x="23" y="30" width="5" height="8" rx="2.5" fill="var(--color-ink)" />
       <rect x="36" y="30" width="5" height="8" rx="2.5" fill="var(--color-ink)" />
-      <path d="M26 46q6-4 12 0" stroke="var(--color-ink)" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path
+        d="M26 46q6-4 12 0"
+        stroke="var(--color-ink)"
+        strokeWidth="3"
+        fill="none"
+        strokeLinecap="round"
+      />
     </Svg>
   );
 }
@@ -68,7 +90,15 @@ function Treasurer(props: AvatarProps) {
   return (
     <Svg {...props}>
       <circle cx="32" cy="34" r="24" fill="var(--color-treasurer)" />
-      <circle cx="32" cy="34" r="18" fill="none" stroke="#d48a00" strokeWidth="2.5" strokeDasharray="3 4" />
+      <circle
+        cx="32"
+        cy="34"
+        r="18"
+        fill="none"
+        stroke="#d48a00"
+        strokeWidth="2.5"
+        strokeDasharray="3 4"
+      />
       <path d="M20 10l6 8 6-10 6 10 6-8-2 12H22z" fill="var(--color-ink)" />
       <rect x="24" y="30" width="5" height="9" rx="2.5" fill="var(--color-ink)" />
       <rect x="35" y="30" width="5" height="9" rx="2.5" fill="var(--color-ink)" />
