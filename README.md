@@ -1,10 +1,10 @@
 # Zorq
 
-[![Watch the Zorq demo on YouTube](docs/banner.png)](https://www.youtube.com/watch?v=4vT_9CJnmYc&t=1s)
+[![Watch the Zorq demo on YouTube](docs/banner.png)](https://www.youtube.com/watch?v=PJxo1PpqDLU)
 
 [![Live demo](https://img.shields.io/badge/live-zorq--agent.vercel.app-eb6200)](https://zorq-agent.vercel.app) [![Try it](https://img.shields.io/badge/try_it-60_seconds-24493a)](https://zorq-agent.vercel.app/try) ![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-9945FF) ![Squads v4](https://img.shields.io/badge/Squads-v4_multisig-8a5cf0) ![CoinGecko](https://img.shields.io/badge/data-CoinGecko-8dc63f)
 
-**[Watch the 2-minute demo on YouTube](https://www.youtube.com/watch?v=4vT_9CJnmYc&t=1s)** · [Try it without a wallet](https://zorq-agent.vercel.app/try)
+**[Watch the 2-minute demo on YouTube](https://www.youtube.com/watch?v=PJxo1PpqDLU)** · [Try it without a wallet](https://zorq-agent.vercel.app/try)
 
 **Zorq turns Solana token research into trade proposals your team can vote on.** Four AI agents use CoinGecko data to present the case for a trade, flag risks and suggest a position size. Your team sets the rules for who must sign. Squads v4 controls access to the vault. The demo moves test USDC into escrow on Solana Devnet, not through a mainnet swap.
 
