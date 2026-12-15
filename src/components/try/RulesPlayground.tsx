@@ -9,11 +9,15 @@ export interface PlaygroundToken {
   coingeckoId: string;
 }
 
-export const OFF_LIST: PlaygroundToken = {
+const BONK: PlaygroundToken = {
   mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
   symbol: "BONK (not on the approved list)",
   coingeckoId: "bonk",
 };
+
+export function playgroundTokens(tokens: PlaygroundToken[]) {
+  return tokens.some((t) => t.mint === BONK.mint) ? tokens : [...tokens, BONK];
+}
 
 export const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string; style: string }> = {
   ALLOWED: {
@@ -25,7 +29,7 @@ export const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string;
     style: "border-warning/50 bg-warning/10 text-warning",
   },
   REQUIRES_SECOND_APPROVAL: {
-    text: "Both signers must approve. The Squads multisig is 2-of-2, so Solana refuses it with one signature.",
+    text: "The Chair and a second signer must approve.",
     style: "border-warning/50 bg-warning/10 text-warning",
   },
   BLOCKED: {
@@ -35,17 +39,23 @@ export const OUTCOME: Record<PolicyEvaluationResult["decision"], { text: string;
 };
 
 export function RulesPlayground({ tokens }: { tokens: PlaygroundToken[] }) {
-  const options = [...tokens, OFF_LIST];
-  const [mint, setMint] = useState(options[0]?.mint ?? OFF_LIST.mint);
+  const options = playgroundTokens(tokens);
+  const [mint, setMint] = useState(options[0]!.mint);
   const [amount, setAmount] = useState(40);
   const [result, setResult] = useState<PolicyEvaluationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function evaluate() {
-    const token = options.find((t) => t.mint === mint) ?? OFF_LIST;
-    setLoading(true);
+  function clearResult() {
+    setResult(null);
     setError(null);
+  }
+
+  async function evaluate() {
+    const token = options.find((t) => t.mint === mint);
+    if (!token) return;
+    setLoading(true);
+    clearResult();
     try {
       const res = await fetch("/api/policy/evaluate", {
         method: "POST",
@@ -67,13 +77,14 @@ export function RulesPlayground({ tokens }: { tokens: PlaygroundToken[] }) {
     <section className="rounded-2xl border border-line k-surface p-5">
       <h2 className="font-display text-lg font-bold text-ink">2. Propose a trade and see who must sign</h2>
       <p className="mt-1 text-xs text-ink-2">
-        Pick a token and an amount. Zorq runs its real rules against the live treasury and today&apos;s spending, the
-        same check every agent proposal goes through. Nothing is executed.
+        Check the active policy against the live treasury and today&apos;s spending. Exposure and reserve limits
+        can block a trade even with enough signers. This preview does not run a full agent review or move funds.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
         <select
           value={mint}
-          onChange={(e) => setMint(e.target.value)}
+          disabled={loading}
+          onChange={(e) => { setMint(e.target.value); clearResult(); }}
           aria-label="Token"
           className="rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 text-ink"
         >
@@ -90,7 +101,8 @@ export function RulesPlayground({ tokens }: { tokens: PlaygroundToken[] }) {
             max={400}
             step={5}
             value={amount}
-            onChange={(e) => setAmount(Number(e.target.value))}
+            disabled={loading}
+            onChange={(e) => { setAmount(Number(e.target.value)); clearResult(); }}
             aria-label="Trade size in USD"
             className="min-w-[140px] flex-1 accent-current"
           />

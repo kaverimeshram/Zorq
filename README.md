@@ -1,21 +1,21 @@
 # Zorq
 
-![Zorq: give AI your treasury, not your keys](docs/banner.png)
+[![Watch the Zorq demo on YouTube](docs/banner.png)](https://www.youtube.com/watch?v=quqITtMpC0c)
 
-[![Live demo](https://img.shields.io/badge/live-zorq--agent.vercel.app-eb6200)](https://zorq-agent.vercel.app) [![Try it](https://img.shields.io/badge/try_it-60_seconds-24493a)](https://zorq-agent.vercel.app/try) ![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-9945FF) ![Squads v4](https://img.shields.io/badge/Squads-v4_multisig-8a5cf0) ![CoinGecko](https://img.shields.io/badge/data-CoinGecko-8dc63f) ![Tests](https://img.shields.io/badge/tests-69_passing-2f8a4f)
+[![Live demo](https://img.shields.io/badge/live-zorq--agent.vercel.app-eb6200)](https://zorq-agent.vercel.app) [![Try it](https://img.shields.io/badge/try_it-60_seconds-24493a)](https://zorq-agent.vercel.app/try) ![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-9945FF) ![Squads v4](https://img.shields.io/badge/Squads-v4_multisig-8a5cf0) ![CoinGecko](https://img.shields.io/badge/data-CoinGecko-8dc63f)
 
-**Give AI your treasury. Not your keys.** Zorq's AI agents research Solana tokens with live CoinGecko market and on-chain data and propose trades for your team's treasury. Small trades run inside an on-chain Squads spending limit, bigger ones wait for your signers, and no agent ever holds a treasury key. Deterministic policy gates every trade, and approved trades execute as real Squads v4 vault transactions on Solana Devnet.
+**[Watch the 2-minute demo on YouTube](https://www.youtube.com/watch?v=quqITtMpC0c)** · [Try it without a wallet](https://zorq-agent.vercel.app/try)
+
+**Zorq turns Solana token research into trade proposals your team can vote on.** Four AI agents use CoinGecko data to present the case for a trade, flag risks and suggest a position size. Your team sets the rules for who must sign. Squads v4 controls access to the vault. The demo moves test USDC into escrow on Solana Devnet, not through a mainnet swap.
 
 **Who it's for:** DAOs, crypto startups and investment clubs whose treasury already sits in a Squads multisig.
 
 Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** track.
 
-**Live app:** https://zorq-agent.vercel.app · **Try it without a wallet:** https://zorq-agent.vercel.app/try
-
 ### What a judge can check in 60 seconds
-1. Open [/try](https://zorq-agent.vercel.app/try) and paste any Solana token mint. You get the same CoinGecko on-chain safety check the Risk agent runs (liquidity, holders, mint/freeze authority, honeypot), with the endpoints it called.
-2. On the same page, pick a token and slide the trade size: Zorq runs its real policy rules against the live treasury and tells you whether the agent may do it alone, the Chair must sign, both signers must sign, or it is blocked.
-3. Still on /try, click **Create my demo wallet** and sign a vote. The key never leaves your browser. Solana verifies your signature on Devnet (Ed25519 program) and records the vote, then the real Squads treasury is asked to accept a proposal from your wallet and refuses it (`NotAMember`). Only the committee's own signers can move funds.
+1. Open [/try](https://zorq-agent.vercel.app/try) and paste a Solana token mint. Compare CoinGecko liquidity, holder concentration and token flags. The shortcut buttons supply addresses, not results. Unlike the homepage illustrations, these checks use API data.
+2. Pick SOL, move the slider and check the rules. The current balances, prices and policy determine the answer. The video’s 105 tUSDC receipt is a **past transfer**, not a promise that the same amount passes today.
+3. Click **Create my demo wallet** and sign an approve vote. Solana verifies and records the vote on Devnet. Zorq also simulates a proposal against the Squads multisig. The demo wallet is not a member, so the simulation returns `NotAMember`. The vote does not transfer funds.
 4. Open any proposal: a six-step bar shows market data → research → challenge → rules → people sign → vault moves.
 5. Open [Transactions](https://zorq-agent.vercel.app/transactions): each Devnet transaction is explained in one sentence, with an Explorer link.
 
@@ -26,14 +26,14 @@ Built for the Long Tail hackathon (CoinGecko API × Superteam), **AI Agents** tr
 | **Proposal: six steps from data to vault** | **Transactions in plain English** |
 | ![Executed proposal](docs/screenshots/proposal.png) | ![Transactions page](docs/screenshots/transactions.png) |
 
-### The agent's mandate
-- **Up to $25:** the agent trades by itself through a Squads v4 **spending limit** (25 tUSDC per day, only to the escrow). Solana enforces the cap, so a leaked agent key can't move more.
-- **Up to $100:** the Chair signs alone, through a second spending limit that only the Chair can use (100 tUSDC per day, escrow only).
-- **Above $100:** both members must approve. The Squads multisig is **2-of-2**, so Solana rejects the vault transaction until the second signer approves it.
+### Who signs
+The [default policy](src/lib/policy/defaults.ts) applies these tiers **only after** all other checks pass. See [Treasury](https://zorq-agent.vercel.app/treasury) for the active policy.
 
-Every tier is enforced by Squads on chain, not only by the app.
+- **Up to $100:** the Chair signs. The demo's Chair spending limit is 100 tUSDC per day, escrow only.
+- **Above $100 and up to $150:** both members must approve through the 2-of-2 Squads multisig.
+- **Optional autopilot, off by default:** eligible trades up to $25 can use a separate Squads spending limit (25 tUSDC per day, escrow only).
 
-Autopilot (`/api/agents/autopilot`) runs daily on Vercel Cron, or a Chair/Signer can trigger it manually. Every run is written to the audit log.
+The autopilot endpoint supports Vercel Cron and manual runs by a Chair or Signer. See the [audit log](https://zorq-agent.vercel.app/audit) for recorded activity.
 
 ## The problem
 

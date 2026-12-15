@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
+import { getCommitteeOverview } from "@/lib/db/committee-repo";
 import { getCoinGeckoClient } from "@/lib/market/coingecko";
-import { describeSecuritySignals, SOLANA_ADDRESS_REGEX, summarizeOnchainToken } from "@/lib/market/onchain";
+import {
+  describeSecuritySignals,
+  holderConcentrationVerdict,
+  largeShareOfLiquidity,
+  SOLANA_ADDRESS_REGEX,
+  summarizeOnchainToken,
+} from "@/lib/market/onchain";
 import { apiErrorResponse } from "@/lib/schemas/api";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +25,13 @@ export async function GET(request: Request) {
   }
   try {
     const coingecko = getCoinGeckoClient();
-    const [dataRes, infoRes] = await Promise.all([
+    const [dataRes, infoRes, { activePolicy }] = await Promise.all([
       coingecko.getOnchainTokenData(address),
       coingecko.getOnchainTokenInfo(address),
+      getCommitteeOverview(),
     ]);
-    const dataOk = dataRes.status === "available";
-    const infoOk = infoRes.status === "available";
+    const dataOk = dataRes.status === "available" && dataRes.data !== null;
+    const infoOk = infoRes.status === "available" && infoRes.data !== null;
     if (!dataOk && !infoOk) {
       return apiErrorResponse(
         502,
@@ -44,16 +52,26 @@ export async function GET(request: Request) {
     flag("Honeypot", summary.isHoneypot, "block", "Flagged: holders may not be able to sell");
     flag("Mint authority", summary.mintAuthority, "caution", "Active: supply can still be inflated");
     flag("Freeze authority", summary.freezeAuthority, "caution", "Active: balances can be frozen");
-    checks.push({
-      label: "DEX liquidity",
-      verdict:
-        summary.liquidityUsd === null ? "unknown" : summary.liquidityUsd >= 250_000 ? "pass" : summary.liquidityUsd >= 50_000 ? "caution" : "block",
-      detail: summary.liquidityUsd === null ? "Not reported" : `$${Math.round(summary.liquidityUsd).toLocaleString("en-US")}`,
-    });
+    const liquidity = summary.liquidityUsd;
+    const { minLiquidityUsd, maxTradeSizeUsd } = activePolicy;
+    let liquidityVerdict: Verdict = "unknown";
+    let liquidityDetail = "Not reported";
+    if (liquidity !== null) {
+      liquidityDetail = `$${liquidity.toLocaleString("en-US")}`;
+      if (liquidity <= 0 || liquidity < minLiquidityUsd) {
+        liquidityVerdict = "block";
+        if (minLiquidityUsd > 0) liquidityDetail += ` · policy minimum $${minLiquidityUsd.toLocaleString("en-US")}`;
+      } else if (largeShareOfLiquidity(maxTradeSizeUsd, liquidity)) {
+        liquidityVerdict = "caution";
+        liquidityDetail += ` · a $${maxTradeSizeUsd} trade would take a large share of the pool`;
+      } else {
+        liquidityVerdict = "pass";
+      }
+    }
+    checks.push({ label: "DEX liquidity", verdict: liquidityVerdict, detail: liquidityDetail });
     checks.push({
       label: "Top 10 holders",
-      verdict:
-        summary.top10HolderPct === null ? "unknown" : summary.top10HolderPct <= 30 ? "pass" : summary.top10HolderPct <= 60 ? "caution" : "block",
+      verdict: holderConcentrationVerdict(summary.top10HolderPct),
       detail: summary.top10HolderPct === null ? "Not reported" : `${summary.top10HolderPct.toFixed(1)}% of supply`,
     });
 
@@ -61,7 +79,7 @@ export async function GET(request: Request) {
       ? "block"
       : checks.some((c) => c.verdict === "caution")
         ? "caution"
-        : checks.every((c) => c.verdict === "unknown")
+        : checks.some((c) => c.verdict === "unknown")
           ? "unknown"
           : "pass";
 
@@ -76,14 +94,14 @@ export async function GET(request: Request) {
         verdict,
         source: {
           provider: "CoinGecko API",
-          endpoints: [
-            `/onchain/networks/solana/tokens/${address}?include=top_pools`,
-            `/onchain/networks/solana/tokens/${address}/info`,
-          ],
-          fetchedAt: new Date().toISOString(),
+          endpoints: [dataRes.endpointRef, infoRes.endpointRef],
+          fetchedAt: [dataRes, infoRes]
+            .filter((r) => r.status === "available" && r.data !== null)
+            .map((r) => r.observedAt)
+            .sort()[0],
         },
       },
-      { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
+      { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
     return apiErrorResponse(500, "ERR_UPSTREAM_DATA", error instanceof Error ? error.message : "Token check failed");

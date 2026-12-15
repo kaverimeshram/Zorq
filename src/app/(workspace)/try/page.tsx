@@ -21,12 +21,14 @@ export default async function TryPage() {
 
   return (
     <TryClient
+      preview={overview.dataSource !== "supabase"}
       latestTransaction={transactions.find((t) => t.status === "confirmed") ?? null}
       runs={runs}
       mandate={{
         autoExecutionEnabled: overview.activePolicy.autoExecutionEnabled,
         smallAutoLimitUsd: overview.activePolicy.smallAutoLimitUsd,
         mediumChairLimitUsd: overview.activePolicy.mediumChairLimitUsd,
+        maxTradeSizeUsd: overview.activePolicy.maxTradeSizeUsd,
       }}
       approvedTokens={overview.activePolicy.approvedTokens.map((t) => ({
         mint: t.mint,

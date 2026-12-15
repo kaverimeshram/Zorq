@@ -5,6 +5,7 @@ import {
 } from "@/lib/agents/llm";
 import { insertAgentReport, upsertRiskAssessment } from "@/lib/db/intelligence-repo";
 import { DEFAULT_ANALYST_MAX_AGE_SECONDS, evaluateFreshness } from "@/lib/market/coingecko";
+import { holderConcentrationVerdict, largeShareOfLiquidity } from "@/lib/market/onchain";
 import {
   RiskOutputSchema,
   verifyCitedClaimsAgainstEvidence,
@@ -279,7 +280,8 @@ export async function runRiskAgent(params: {
   const onchainTop10 =
     onchainHolderSnap?.dataStatus === "available" ? onchainHolderSnap.metricValue : null;
   if (onchainHolderSnap && onchainTop10 !== null) {
-    if (onchainTop10 >= 60) {
+    const concentration = holderConcentrationVerdict(onchainTop10);
+    if (concentration === "block") {
       riskScore += 22;
       reasonsToReject.push(`Top 10 Solana holders control ${onchainTop10}% of token supply.`);
       deterministicObjections.push({
@@ -288,7 +290,7 @@ export async function runRiskAgent(params: {
         rationale: `CoinGecko onchain holder data shows the top 10 wallets hold ${onchainTop10}% of supply, creating whale exit risk.`,
         evidenceSnapshotId: onchainHolderSnap.id,
       });
-    } else if (onchainTop10 >= 40) {
+    } else if (concentration === "caution") {
       riskScore += 8;
       deterministicObjections.push({
         title: "Elevated Holder Concentration",
@@ -337,7 +339,7 @@ export async function runRiskAgent(params: {
         rationale: `CoinGecko onchain data reports $${Math.round(liquidityUsd).toLocaleString("en-US")} of total pool liquidity.`,
         evidenceSnapshotId: liquiditySnap.id,
       });
-    } else if (liquidityUsd > 0 && (params.proposal.proposedAmountUsd / liquidityUsd) * 100 > 2) {
+    } else if (largeShareOfLiquidity(params.proposal.proposedAmountUsd, liquidityUsd)) {
       const sharePct = Number(((params.proposal.proposedAmountUsd / liquidityUsd) * 100).toFixed(2));
       riskScore += 12;
       deterministicObjections.push({

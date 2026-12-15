@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CoinGeckoClient } from "@/lib/market/coingecko";
-import { describeSecuritySignals, summarizeOnchainToken } from "@/lib/market/onchain";
+import { describeSecuritySignals, holderConcentrationVerdict, largeShareOfLiquidity, summarizeOnchainToken } from "@/lib/market/onchain";
 import type { OnchainTokenData, OnchainTokenInfo } from "@/lib/schemas/market";
 
 const MINT = "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump";
@@ -57,6 +57,15 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("CoinGecko onchain token research", () => {
+  it("uses the same concentration and liquidity boundaries for the preview and Risk", () => {
+    expect(holderConcentrationVerdict(null)).toBe("unknown");
+    expect(holderConcentrationVerdict(39.99)).toBe("pass");
+    expect(holderConcentrationVerdict(40)).toBe("caution");
+    expect(holderConcentrationVerdict(60)).toBe("block");
+    expect(largeShareOfLiquidity(20, 1000)).toBe(false);
+    expect(largeShareOfLiquidity(21, 1000)).toBe(true);
+  });
+
   it("summarizes liquidity, holders and security flags from onchain payloads", () => {
     const summary = summarizeOnchainToken(tokenData, tokenInfo);
     expect(summary.liquidityUsd).toBe(324836.7);

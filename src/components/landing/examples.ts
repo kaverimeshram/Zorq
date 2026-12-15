@@ -75,7 +75,7 @@ export const AGENTS = {
     chips: ["devnet-test-escrow", "simulate-tx"],
     thread: [
       ["treasurer", "Treasurer", `Plan: $60 test USDC → SOL, slippage cap ${LIMITS.maxSlippageBps} bps.`],
-      ["gate", "Policy gate", "11 / 11 pass. REQUIRES_HUMAN_APPROVAL."],
+      ["gate", "Policy gate", `${RULES.length} / ${RULES.length} pass. REQUIRES_HUMAN_APPROVAL.`],
       ["chair", "Chair", "Signed. Go ahead and simulate."],
     ],
   },
@@ -85,7 +85,7 @@ export const NODES = [
   ["Evidence snapshots", "Every market number saved with an id and a time.", 500, 40, "#evid"],
   ["Bull & bear case", "The Analyst's memo, with confidence.", 800, 110, "#analyst"],
   ["Risk verdict", "Accept, reject or ask for more data.", 900, 300, "#risk"],
-  ["Policy result", "11 rules, each pass or fail with a reason.", 800, 500, "#gate"],
+  ["Policy result", "Each rule passes or fails with a reason.", 800, 500, "#gate"],
   ["Approval quorum", "Who signed, with which wallet and nonce.", 500, 590, "#chair"],
   ["Simulation", "A Devnet dry run before anything is sent.", 200, 500, "#treasurer"],
   ["Audit hash", "Linked to the step before it.", 100, 300, "#audit"],
@@ -140,12 +140,12 @@ export const STEPS = [
   },
   {
     name: "Gate",
-    title: "Code checks 11 rules.",
+    title: "Code checks the policy.",
     text: "The deterministic policy engine decides if the trade is allowed and how many humans must sign.",
     line: "REQUIRES_HUMAN_APPROVAL",
     m: "gate",
     blob: "radial-gradient(circle at 40% 35%,#a9d1b8,#2f6b4f 70%)",
-    chips: ["11 / 11 pass", "no LLM", "tier: medium"],
+    chips: [`${RULES.length} / ${RULES.length} pass`, "no LLM", "tier: medium"],
     card: [
       ["Network", "devnet ✓"],
       ["Mint", "approved ✓"],
@@ -246,7 +246,7 @@ export const FAQ = [
   ],
   [
     "Can an AI agent execute a trade on its own?",
-    "Only small ones, and only if the committee turns autopilot on. The agent then trades through a Squads spending limit ($25 a day by default), and Solana itself refuses anything above it. Anything bigger needs the Chair, and above $100 a second signer too. No agent ever holds a treasury key.",
+    `Only if the committee turns autopilot on. By default the Chair signs eligible trades up to $${LIMITS.mediumChairLimitUsd}, and larger trades need a second signer too. Autopilot uses a separate Squads spending limit for small trades. No agent holds a treasury key.`,
   ],
   [
     "What happens when Analyst and Risk disagree?",
