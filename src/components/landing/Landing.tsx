@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ZorqMark } from "@/components/brand/AgentAvatar";
 import { DEFAULT_POLICY_LIMITS as LIMITS } from "@/lib/policy/defaults";
 import { Icon, Symbols } from "./Icons";
-import { INTEGRATIONS } from "./examples";
+import { INTEGRATIONS, RULES } from "./examples";
 import { CommitteeDemo, PolicyDemo, Scan, RulePreview, Quorum } from "./CommitteeDemo";
 import { Handoff, Story, Flow, ProposalMap } from "./Workflow";
 import { LandingEffects, Terminal, Composer, Questions } from "./Motion";
@@ -72,8 +72,8 @@ export function Landing() {
               </span>
             </h1>
             <p className="lead settle" style={{ animationDelay: ".45s" }}>
-              Zorq&apos;s AI agents research Solana tokens with live CoinGecko data and trade your team&apos;s
-              treasury. Small trades run inside an on-chain spending limit. Bigger ones wait for your signers.
+              Zorq turns CoinGecko data into a trade proposal your team can vote on.
+              See the case for buying, the risks and a suggested trade size before anyone signs.
             </p>
             <div className="acts settle" style={{ animationDelay: ".5s" }}>
               <a className="btn btn-dark" href="/try">
@@ -85,11 +85,11 @@ export function Landing() {
                 target="_blank"
                 rel="noreferrer"
               >
-                See a real trade on Solana
+                See a Devnet transfer
               </a>
             </div>
             <p className="micro settle" style={{ animationDelay: ".55s" }}>
-              No wallet or signup needed. Runs on Solana Devnet with Squads v4.
+              No wallet or signup needed. Squads v4 moves test USDC into escrow on Solana Devnet.
             </p>
             <ul className="proof settle" style={{ animationDelay: ".6s" }} aria-label="What is already live">
               <li>
@@ -104,7 +104,7 @@ export function Landing() {
               </li>
               <li>
                 <b>${LIMITS.smallAutoLimitUsd}/day</b>
-                <span>agent cap, enforced on-chain</span>
+                <span>default agent cap when autopilot is on</span>
               </li>
               <li>
                 <b>4 agents</b>
@@ -124,8 +124,7 @@ export function Landing() {
               <li>
                 <b>2. Rules decide</b>
                 <span>
-                  Up to ${LIMITS.smallAutoLimitUsd} the agent trades alone. Up to $
-                  {LIMITS.mediumChairLimitUsd} the Chair signs. Above that, both signers.
+                  The policy checks trade size, exposure and reserves before deciding who must sign.
                 </span>
               </li>
               <li>
@@ -244,7 +243,7 @@ export function Landing() {
                 </div>
                 <div className="r">
                   <span>policy</span>
-                  <span>11 / 11</span>
+                  <span>{RULES.length} / {RULES.length}</span>
                 </div>
                 <div className="r">
                   <span>network</span>
@@ -266,7 +265,7 @@ export function Landing() {
               </div>
               <ul>
                 <li>Four agents that research and argue, and never sign.</li>
-                <li>11 deterministic rules checked before any vote.</li>
+                <li>Policy checks run in code before a vote.</li>
                 <li>Wallet signatures or Squads v4 for every approval.</li>
                 <li>Solana Devnet only, with a tamper-evident audit trail.</li>
               </ul>
@@ -751,7 +750,7 @@ function Lineup() {
               <small>Treasurer</small>
             </div>
             <div className="mate" tabIndex={0}>
-              <span className="tip">11 rules in code, no AI involved</span>
+              <span className="tip">Rules in code, no AI involved</span>
               <span className="m">
                 <Icon name="gate" />
               </span>
@@ -868,17 +867,16 @@ function Guardrails() {
                 not in prompts.
               </h2>
               <p className="lead rv d1">
-                The policy engine is plain TypeScript. It reads the Treasurer’s plan, checks 11 hard rules and
+                The policy engine is plain TypeScript. It reads the Treasurer’s plan, checks the active policy and
                 decides how many humans have to sign. No model can talk its way past it.
               </p>
               <div className="tiers">
                 <div className="tier rv">
                   <span className="amt">≤ ${LIMITS.smallAutoLimitUsd}</span>
                   <div>
-                    <b>Small · agent alone</b>
+                    <b>Small · optional autopilot</b>
                     <small>
-                      The agent can trade on its own through a Squads spending limit that resets daily. Solana
-                      refuses anything over it.
+                      The Chair signs by default. If enabled, autopilot can use a daily Squads spending limit.
                     </small>
                   </div>
                 </div>

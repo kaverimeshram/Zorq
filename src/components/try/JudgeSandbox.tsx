@@ -6,7 +6,7 @@ import { Keypair } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import { base64ToUint8, uint8ToBase64 } from "@/lib/auth/client-sign";
 import { buildSandboxVoteMessage, type SandboxDecision } from "@/lib/sandbox/message";
-import { OFF_LIST, OUTCOME, type PlaygroundToken } from "@/components/try/RulesPlayground";
+import { playgroundTokens, OUTCOME, type PlaygroundToken } from "@/components/try/RulesPlayground";
 import type { PolicyEvaluationResult } from "@/types/domain";
 
 const STORAGE_KEY = "zorq-judge-demo-wallet";
@@ -20,9 +20,9 @@ interface VoteResult {
 }
 
 export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[]; realTxUrl: string | null }) {
-  const options = [...tokens, OFF_LIST];
+  const options = playgroundTokens(tokens);
   const [wallet, setWallet] = useState<Keypair | null>(null);
-  const [mint, setMint] = useState(options[0]?.mint ?? OFF_LIST.mint);
+  const [mint, setMint] = useState(options[0]!.mint);
   const [amount, setAmount] = useState(40);
   const [busy, setBusy] = useState<SandboxDecision | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,19 +39,24 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
     }
   }, []);
 
+  function clearResult() {
+    setResult(null);
+    setError(null);
+  }
+
   function createWallet() {
     const kp = Keypair.generate();
     sessionStorage.setItem(STORAGE_KEY, uint8ToBase64(kp.secretKey));
     setWallet(kp);
-    setResult(null);
+    clearResult();
   }
 
   async function vote(decision: SandboxDecision) {
     if (!wallet) return;
-    const token = options.find((t) => t.mint === mint) ?? OFF_LIST;
+    const token = options.find((t) => t.mint === mint);
+    if (!token) return;
     setBusy(decision);
-    setError(null);
-    setResult(null);
+    clearResult();
     try {
       const fields = {
         walletAddress: wallet.publicKey.toBase58(),
@@ -83,11 +88,11 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
 
   return (
     <section className="rounded-2xl border border-line k-surface p-5">
-      <h2 className="font-display text-lg font-bold text-ink">3. Be the Chair: sign a vote with a demo wallet</h2>
+      <h2 className="font-display text-lg font-bold text-ink">3. Sign a vote with a demo wallet</h2>
       <p className="mt-1 text-xs text-ink-2">
         Get a throwaway wallet that lives only in this browser tab. Sign a vote on a trade: Zorq checks your signature,
-        runs the real rules, writes your signed vote to Solana Devnet, then asks the real Squads treasury whether your
-        wallet could move its money.
+        runs the rules and records the vote on Solana Devnet. An approve vote also simulates a Squads proposal.
+        This wallet is not a committee member. No funds move.
       </p>
 
       {!address ? (
@@ -102,14 +107,15 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
         <div className="mt-3 space-y-3 text-xs">
           <p className="text-ink-2">
             Your demo wallet: <span className="break-all font-mono text-ink">{address}</span>{" "}
-            <button type="button" onClick={createWallet} className="ml-1 underline hover:text-ink">
+            <button type="button" disabled={busy !== null} onClick={createWallet} className="ml-1 underline hover:text-ink">
               new wallet
             </button>
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <select
               value={mint}
-              onChange={(e) => setMint(e.target.value)}
+              disabled={busy !== null}
+              onChange={(e) => { setMint(e.target.value); clearResult(); }}
               aria-label="Token"
               className="rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 text-ink"
             >
@@ -126,7 +132,8 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
                 min={1}
                 max={100000}
                 value={amount}
-                onChange={(e) => setAmount(Number(e.target.value))}
+                disabled={busy !== null}
+                onChange={(e) => { setAmount(Number(e.target.value)); clearResult(); }}
                 aria-label="Trade size in USD"
                 className="w-24 rounded-lg border border-line-strong bg-sunk/60 px-2 py-2 font-mono text-ink"
               />
@@ -195,10 +202,9 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
             >
               {result.data.squads.status === "refused" ? (
                 <>
-                  <span className="font-semibold">Squads refused your wallet.</span> You asked the real treasury
-                  multisig ({result.data.squads.memberCount} members, {result.data.squads.threshold} must sign) to
-                  move funds. Solana answered: &quot;{result.data.squads.reason}&quot;. Only the committee&apos;s own
-                  signers can move money, so a demo wallet, or a hacked agent, can&apos;t.
+                  <span className="font-semibold">Squads refused your wallet.</span> The proposal simulation used the
+                  treasury multisig ({result.data.squads.memberCount} members, {result.data.squads.threshold} must sign).
+                  Solana answered: &quot;{result.data.squads.reason}&quot;.
                 </>
               ) : (
                 <>Squads check: {result.data.squads.reason}</>
@@ -207,7 +213,7 @@ export function JudgeSandbox({ tokens, realTxUrl }: { tokens: PlaygroundToken[];
                 <>
                   {" "}
                   <a href={realTxUrl} target="_blank" rel="noreferrer" className="underline">
-                    Compare a real trade the Chair signed
+                    Compare a confirmed Devnet transfer
                   </a>
                   .
                 </>

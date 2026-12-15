@@ -35,10 +35,10 @@ const VERDICT_STYLE: Record<Verdict, string> = {
 };
 
 const VERDICT_TEXT: Record<Verdict, string> = {
-  pass: "Risk would let this through to the rules",
-  caution: "Risk would flag this and shrink or question the trade",
-  block: "Risk would stop this trade",
-  unknown: "Not enough data: Risk would ask for more research",
+  pass: "No flags in these checks. This is not a trade approval.",
+  caution: "Review the warnings below before proposing a trade.",
+  block: "A major risk flag needs review.",
+  unknown: "Incomplete data. More research is needed.",
 };
 
 const STEPS = [
@@ -46,7 +46,7 @@ const STEPS = [
   ["Analyst", "Writes the case for buying, citing every number."],
   ["Risk", "Argues against it using liquidity, holders and security flags."],
   ["Rules", "Code checks size, daily limit and reserve. No AI here."],
-  ["Signers", "Small trades run inside the agent's mandate; bigger ones need wallet signatures."],
+  ["Signers", "The Chair or both signers approve trades outside the agent’s mandate."],
   ["Squads vault", "Solana multisig moves the funds. You can verify it on-chain."],
 ];
 
@@ -54,14 +54,16 @@ const usd = (n: number | null) =>
   n === null ? "n/a" : `$${n >= 1 ? Math.round(n).toLocaleString("en-US") : n.toPrecision(3)}`;
 
 export function TryClient({
+  preview,
   latestTransaction,
   runs,
   mandate,
   approvedTokens,
 }: {
+  preview: boolean;
   latestTransaction: TransactionSummary | null;
   runs: AutopilotRunResult[];
-  mandate: { autoExecutionEnabled: boolean; smallAutoLimitUsd: number; mediumChairLimitUsd: number };
+  mandate: { autoExecutionEnabled: boolean; smallAutoLimitUsd: number; mediumChairLimitUsd: number; maxTradeSizeUsd: number };
   approvedTokens: PlaygroundToken[];
 }) {
   const [address, setAddress] = useState(EXAMPLES[0]!.address);
@@ -95,6 +97,12 @@ export function TryClient({
           fixed rules decide what needs a human, and a Squads multisig vault moves the money. Five things to try,
           no wallet needed.
         </p>
+        {preview && (
+          <p role="status" className="mt-2 text-sm text-warning">
+            Preview mode: no saved committee is connected. Policy settings and transaction history here
+            do not reflect the hosted demo.
+          </p>
+        )}
       </header>
 
       <section className="rounded-2xl border border-line k-surface p-5">
@@ -109,18 +117,19 @@ export function TryClient({
           ))}
         </ol>
         <p className="mt-3 text-xs text-ink-2">
-          The agent&apos;s mandate: up to ${mandate.smallAutoLimitUsd} a trade it may execute alone
-          {mandate.autoExecutionEnabled ? "" : " (currently switched off, so every trade waits for a human)"}; up to $
-          {mandate.mediumChairLimitUsd} the Chair signs; above that both signers. Squads enforces every tier
-          on-chain.
+          {mandate.autoExecutionEnabled
+            ? `Autopilot can execute eligible trades up to $${mandate.smallAutoLimitUsd}.`
+            : "Autopilot is off. Every trade needs human approval."}{" "}
+          For trades that pass all other checks and need approval, the Chair signs up to ${mandate.mediumChairLimitUsd}.
+          Larger trades need two signers. The maximum trade size is ${mandate.maxTradeSizeUsd}.
         </p>
       </section>
 
       <section className="rounded-2xl border border-line k-surface p-5">
         <h2 className="font-display text-lg font-bold text-ink">1. Check any Solana token like the Risk agent does</h2>
         <p className="mt-1 text-xs text-ink-2">
-          Paste a token mint address. Zorq pulls its onchain data from CoinGecko and runs the same checks Risk uses
-          before any trade.
+          Paste a mint address to see CoinGecko liquidity, holder concentration and token flags.
+          A full Risk review also considers trade size and market history.
         </p>
         <form
           className="mt-3 flex flex-wrap gap-2"
@@ -131,7 +140,12 @@ export function TryClient({
         >
           <input
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            disabled={loading}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setResult(null);
+              setError(null);
+            }}
             aria-label="Solana token mint address"
             className="min-w-0 flex-1 rounded-lg border border-line-strong bg-sunk/60 px-3 py-2 font-mono text-xs text-ink focus:outline-none"
           />
@@ -150,6 +164,7 @@ export function TryClient({
             <button
               key={ex.label}
               type="button"
+              disabled={loading}
               onClick={() => void check(ex.address)}
               className="rounded-md border border-line px-2 py-0.5 text-ink-2 hover:text-ink"
             >
@@ -191,7 +206,7 @@ export function TryClient({
               <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="underline">
                 CoinGecko API
               </a>{" "}
-              at {result.source.fetchedAt.replace("T", " ").slice(0, 19)} UTC:{" "}
+              · oldest observation {result.source.fetchedAt.replace("T", " ").slice(0, 19)} UTC:{" "}
               <span className="font-mono">{result.source.endpoints.join(" + ")}</span>
             </p>
           </div>
@@ -203,7 +218,7 @@ export function TryClient({
       <JudgeSandbox tokens={approvedTokens} realTxUrl={latestTransaction?.explorerUrl ?? null} />
 
       <section className="rounded-2xl border border-line k-surface p-5">
-        <h2 className="font-display text-lg font-bold text-ink">4. See a real transaction it made</h2>
+        <h2 className="font-display text-lg font-bold text-ink">4. Verify a previous treasury transfer</h2>
         {latestTransaction ? (
           <div className="mt-3 space-y-2 text-xs">
             <TxReceipt tx={latestTransaction} />
@@ -229,10 +244,10 @@ export function TryClient({
       </section>
 
       <section className="rounded-2xl border border-line k-surface p-5">
-        <h2 className="font-display text-lg font-bold text-ink">5. Watch the agent work on its own</h2>
+        <h2 className="font-display text-lg font-bold text-ink">5. Review autopilot activity</h2>
         <p className="mt-1 text-xs text-ink-2">
-          Autopilot runs the whole committee on a schedule: find an idea, research it, challenge it, check the rules.
-          It executes only inside its mandate and hands everything else to the signers.
+          {mandate.autoExecutionEnabled ? "Autopilot is enabled." : "Autopilot is off."}{" "}
+          This history comes from the committee audit log.
         </p>
         {runs.length === 0 ? (
           <p className="mt-2 text-xs text-ink-2">No autopilot runs recorded yet.</p>

@@ -4,6 +4,16 @@ export const SOLANA_ADDRESS_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export type AuthorityFlag = "yes" | "no" | null;
 
+export function holderConcentrationVerdict(top10Pct: number | null) {
+  if (top10Pct === null) return "unknown";
+  if (top10Pct >= 60) return "block";
+  return top10Pct >= 40 ? "caution" : "pass";
+}
+
+export function largeShareOfLiquidity(amountUsd: number, liquidityUsd: number) {
+  return liquidityUsd > 0 && (amountUsd / liquidityUsd) * 100 > 2;
+}
+
 export interface OnchainPoolSummary {
   address: string;
   name: string | null;

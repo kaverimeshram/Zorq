@@ -300,7 +300,7 @@ export function Flow() {
           Policy engine
         </div>
         <div className="hub-read">
-          11 rules · <b>deterministic</b>
+          Policy rules · <b>deterministic</b>
           <br />
           no model in the loop
         </div>
